@@ -227,8 +227,15 @@ export default function EmployeesPage({ user, company }: { user: UserProfile, co
         });
 
         if (!response.ok) {
-          const err = await response.json();
-          throw new Error(err.error || 'Failed to create account');
+          const contentType = response.headers.get("content-type");
+          if (contentType && contentType.includes("application/json")) {
+            const err = await response.json();
+            throw new Error(err.error || 'Failed to create account');
+          } else {
+            const text = await response.text();
+            console.error("Non-JSON error creating employee:", text.slice(0, 500));
+            throw new Error(`Server returned error (${response.status}). Please check server logs.`);
+          }
         }
         const data = await response.json();
         result = data;

@@ -389,19 +389,55 @@ export interface PayrollRecord {
   employeeName: string;
   month: string; // YYYY-MM
   baseSalary: number;
+  
+  // Earnings Breakdown
+  hra?: number;
+  conveyance?: number;
+  medical?: number;
+  specialAllowance?: number;
   bonus?: number;
   bonusReason?: string;
-  deduction?: number; // legacy
+  
+  // Deductions Breakdown
+  epf?: number;
+  healthInsurance?: number;
+  professionalTax?: number;
+  tds?: number;
+  otherDeductions?: number;
   deductions?: number;
-  deductionReason?: string;
+  deduction?: number;
   taxAmount?: number;
+  deductionReason?: string;
+  
+  grossSalary: number;
+  totalDeductions: number;
   netSalary: number;
-  totalAmount: number; // total Gross or Net? Usually totalAmount in existing code was gross? No, totalAmount was base + bonus - deduction.
+  
+  // Legacy support or internal sum
+  totalAmount: number; // grossSalary
+  
   status: 'Paid' | 'Pending';
   approvedBy?: string;
   approvedAt?: string;
   paidAt?: string;
   createdAt: string;
+}
+
+export interface SalarySlipFormat {
+  id: string;
+  companyId: string;
+  title: string;
+  showLogo: boolean;
+  showCompanyAddress: boolean;
+  showEmployeeId: boolean;
+  showDepartment: boolean;
+  showBankDetails: boolean;
+  showGovernmentId: boolean;
+  showTaxId: boolean;
+  showQRCode: boolean;
+  footerText?: string;
+  primaryColor?: string;
+  updatedAt: string;
 }
 
 export interface ActivityLog {
@@ -473,6 +509,10 @@ export interface SupportTicket {
   createdAt: string;
   lastMessageAt: string;
   companyId?: string;
+  companyName?: string;
+  assignedTo?: string; // UID of Super Admin
+  agentName?: string; // Display name of assigned Super Admin
+  attachments?: string[]; // URLs to images/media
 }
 
 export interface SupportMessage {
@@ -482,6 +522,7 @@ export interface SupportMessage {
   senderName: string;
   senderRole: 'user' | 'admin';
   content: string;
+  attachments?: string[];
   createdAt: string;
 }
 

@@ -46,8 +46,10 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
   const [todayAttendance, setTodayAttendance] = useState<Attendance | null>(null);
   const [records, setRecords] = useState<Attendance[]>([]);
   const [loading, setLoading] = useState(true);
+  const [geoLoading, setGeoLoading] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [totalEmployees, setTotalEmployees] = useState(0);
+  const [currentTime, setCurrentTime] = useState(new Date());
   
   // HR View States
   const [allRecords, setAllRecords] = useState<Attendance[]>([]);
@@ -62,7 +64,14 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
 
   useEffect(() => {
     fetchData();
-  }, [user.companyId, user.uid]);
+  }, [user.companyId, user.uid, user.shiftId, user.role]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const fetchData = async () => {
     setLoading(true);
@@ -147,6 +156,7 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
     }
 
     setLoading(true);
+    setGeoLoading(true);
     try {
       const location = await getCurrentLocation();
       await attendanceService.clockIn(user, shift, location);
@@ -156,12 +166,14 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
       toast.error('Clock in failed');
     } finally {
       setLoading(false);
+      setGeoLoading(false);
     }
   };
 
   const handleClockOut = async () => {
     if (!todayAttendance) return;
     setLoading(true);
+    setGeoLoading(true);
     try {
       const location = await getCurrentLocation();
       await attendanceService.clockOut(todayAttendance.id, location);
@@ -171,6 +183,7 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
       toast.error('Clock out failed');
     } finally {
       setLoading(false);
+      setGeoLoading(false);
     }
   };
 
@@ -275,23 +288,41 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
                <div className="text-center space-y-2">
                  <p className="text-[10px] font-black text-brand-primary uppercase tracking-[0.3em]">Current Session</p>
                  <h3 className="text-6xl font-black text-slate-900 dark:text-white tracking-tighter">
-                   {format(new Date(), 'hh:mm a')}
+                   {format(currentTime, 'hh:mm a')}
                  </h3>
-                 <p className="text-slate-400 font-bold">{format(new Date(), 'EEEE, MMMM do, yyyy')}</p>
+                 <p className="text-slate-400 font-bold">{format(currentTime, 'EEEE, MMMM do, yyyy')}</p>
                </div>
 
                <div className="flex items-center space-x-8">
                  <div className="text-center">
                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Check In</p>
                    <p className="text-lg font-black text-slate-900 dark:text-white italic">
-                     {todayAttendance?.checkIn ? format(parseISO(todayAttendance.checkIn), 'hh:mm a') : '--:--'}
+                     {todayAttendance?.checkIn ? (
+                        <>
+                          {!isSameDay(parseISO(todayAttendance.checkIn), currentTime) && (
+                            <span className="text-[10px] block not-italic font-bold text-slate-400">
+                              {format(parseISO(todayAttendance.checkIn), 'MMM dd')}
+                            </span>
+                          )}
+                          {format(parseISO(todayAttendance.checkIn), 'hh:mm a')}
+                        </>
+                      ) : '--:--'}
                    </p>
                  </div>
                  <div className="w-px h-10 bg-slate-100 dark:bg-dark-border" />
                  <div className="text-center">
                    <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Check Out</p>
                    <p className="text-lg font-black text-slate-900 dark:text-white italic">
-                     {todayAttendance?.checkOut ? format(parseISO(todayAttendance.checkOut), 'hh:mm a') : '--:--'}
+                     {todayAttendance?.checkOut ? (
+                        <>
+                          {!isSameDay(parseISO(todayAttendance.checkOut), currentTime) && (
+                            <span className="text-[10px] block not-italic font-bold text-slate-400">
+                              {format(parseISO(todayAttendance.checkOut), 'MMM dd')}
+                            </span>
+                          )}
+                          {format(parseISO(todayAttendance.checkOut), 'hh:mm a')}
+                        </>
+                      ) : '--:--'}
                    </p>
                  </div>
                </div>
@@ -303,7 +334,7 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
                      disabled={!!todayAttendance || !currentShift || loading}
                      className="flex-1 saas-button-primary py-4 px-6 rounded-2xl text-sm shadow-xl shadow-blue-500/10 active:scale-95 disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed transition-all font-black uppercase tracking-widest"
                    >
-                     Clock In
+                     {geoLoading && !todayAttendance ? 'Locating...' : 'Clock In'}
                    </button>
                    
                    <button 
@@ -311,7 +342,7 @@ export default function AttendancePage({ user, company }: { user: UserProfile, c
                      disabled={!todayAttendance || !!todayAttendance.checkOut || loading}
                      className="flex-1 bg-slate-900 dark:bg-emerald-600 text-white hover:bg-slate-800 dark:hover:bg-emerald-700 disabled:bg-slate-100 dark:disabled:bg-dark-bg disabled:text-slate-400 dark:disabled:text-dark-text-muted py-4 px-6 rounded-2xl text-sm shadow-lg active:scale-95 transition-all font-black uppercase tracking-widest border border-slate-700 dark:border-dark-border"
                    >
-                     Clock Out
+                     {geoLoading && todayAttendance && !todayAttendance.checkOut ? 'Locating...' : 'Clock Out'}
                    </button>
                  </div>
                  

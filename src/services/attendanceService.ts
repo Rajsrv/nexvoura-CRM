@@ -21,7 +21,7 @@ import {
   Shift,
   UserProfile
 } from '../types';
-import { format, parse, isAfter, addMinutes, differenceInHours } from 'date-fns';
+import { format, parse, isAfter, addMinutes, differenceInMinutes } from 'date-fns';
 
 export const attendanceService = {
   // Shift Management
@@ -68,16 +68,42 @@ export const attendanceService = {
   async getTodayAttendance(employeeId: string, companyId: string): Promise<Attendance | null> {
     try {
       const today = format(new Date(), 'yyyy-MM-dd');
-      const q = query(
+      
+      // First check for today's record
+      const qToday = query(
         collection(db, 'attendance'),
         where('employeeId', '==', employeeId),
         where('companyId', '==', companyId),
         where('date', '==', today),
         limit(1)
       );
-      const snapshot = await getDocs(q);
-      if (snapshot.empty) return null;
-      return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Attendance;
+      const snapshotToday = await getDocs(qToday);
+      if (!snapshotToday.empty) {
+        return { id: snapshotToday.docs[0].id, ...snapshotToday.docs[0].data() } as Attendance;
+      }
+
+      // If no today record, check for an un-closed session
+      const qActive = query(
+        collection(db, 'attendance'),
+        where('employeeId', '==', employeeId),
+        where('companyId', '==', companyId),
+        limit(5) // Fetch last few records, usually enough to find an active one
+      );
+      
+      const snapshotActive = await getDocs(qActive);
+      if (!snapshotActive.empty) {
+        // Sort in memory to find the most recent one
+        const records = snapshotActive.docs.map(d => ({ id: d.id, ...d.data() } as Attendance));
+        records.sort((a, b) => b.checkIn.localeCompare(a.checkIn));
+        
+        const latest = records[0];
+        // If checkOut is missing or null, it's an active session
+        if (!latest.checkOut) {
+          return latest;
+        }
+      }
+
+      return null;
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, `attendance/today/${employeeId}`);
       return null;
@@ -122,7 +148,7 @@ export const attendanceService = {
       
       const data = snap.data() as Attendance;
       const checkInDate = new Date(data.checkIn);
-      const workHours = differenceInHours(now, checkInDate);
+      const workHours = parseFloat((differenceInMinutes(now, checkInDate) / 60).toFixed(2));
 
       await updateDoc(ref, {
         checkOut: now.toISOString(),

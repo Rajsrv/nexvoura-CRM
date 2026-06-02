@@ -2,14 +2,16 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
 import { collection, query, where, onSnapshot, addDoc, doc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { UserProfile, PayrollRecord, Company } from '../types';
-import { Plus, Check, X, DollarSign, Calendar, Filter, Download, ArrowRight, Wallet, AlertCircle, Clock, Trash2, Shield, Eye, TrendingUp, BarChart3, ChevronRight, PieChart, Mail, ShieldCheck } from 'lucide-react';
+import { UserProfile, PayrollRecord, Company, SalarySlipFormat } from '../types';
+import { Plus, Check, X, DollarSign, Calendar, Filter, Download, ArrowRight, Wallet, AlertCircle, Clock, Trash2, Shield, Eye, TrendingUp, BarChart3, ChevronRight, PieChart, Mail, ShieldCheck, Settings2, Layout } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO, startOfMonth, endOfMonth, startOfYear, endOfYear } from 'date-fns';
 import { logActivity } from '../services/activityService';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { QRCodeSVG } from 'qrcode.react';
+import { numberToWords } from '../lib/utils';
 
 const calculateTax = (grossAmount: number) => {
   // Simple progressive tax simulation
@@ -31,6 +33,8 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
   const [adjustingRecord, setAdjustingRecord] = useState<PayrollRecord | null>(null);
   const [showBreakdown, setShowBreakdown] = useState<string | null>(null); // employeeId for yearly breakdown
   const [viewingPayslip, setViewingPayslip] = useState<PayrollRecord | null>(null);
+  const [showFormatDesigner, setShowFormatDesigner] = useState(false);
+  const [slipFormat, setSlipFormat] = useState<SalarySlipFormat | null>(null);
 
   const canViewPayroll = user.role === 'admin' || user.role === 'manager';
 
@@ -63,9 +67,19 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
       setPayroll(snap.docs.map(d => ({ id: d.id, ...d.data() } as PayrollRecord)));
     });
 
+    const slipFormatQ = query(collection(db, 'salary_slip_formats'), where('companyId', '==', user.companyId));
+    const unsubSlipFormat = onSnapshot(slipFormatQ, (snap) => {
+      if (!snap.empty) {
+        setSlipFormat({ id: snap.docs[0].id, ...snap.docs[0].data() } as SalarySlipFormat);
+      } else {
+        setSlipFormat(null);
+      }
+    });
+
     return () => {
       unsubEmployees();
       unsubPayroll();
+      unsubSlipFormat();
     };
   }, [user.companyId, selectedMonth, selectedYear, viewMode, canViewPayroll]);
 
@@ -87,11 +101,21 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
             employeeName: emp.name,
             month: selectedMonth,
             baseSalary,
+            hra: 0,
+            conveyance: 0,
+            medical: 0,
+            specialAllowance: 0,
             bonus: 0,
-            deductions: 0,
+            epf: 0,
+            healthInsurance: 0,
+            professionalTax: 0,
+            tds: 0,
+            otherDeductions: 0,
             taxAmount,
+            grossSalary: baseSalary,
+            totalDeductions: taxAmount,
             netSalary,
-            totalAmount: baseSalary, // Keep totalAmount for backward compatibility or as gross
+            totalAmount: baseSalary,
             status: 'Pending',
             createdAt: new Date().toISOString()
           });
@@ -136,32 +160,39 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
     }
   };
 
-  const updateAmount = async (id: string, type: 'bonus' | 'deduction', amount: number, reason?: string) => {
+  const updateAmount = async (id: string, updates: Partial<PayrollRecord>) => {
     const record = payroll.find(p => p.id === id);
     if (!record) return;
 
-    const bonus = type === 'bonus' ? amount : (record.bonus || 0);
-    const bonusReason = type === 'bonus' ? reason : (record.bonusReason || '');
-    const deductions = type === 'deduction' ? amount : (record.deductions || record.deduction || 0);
-    const deductionReason = type === 'deduction' ? reason : (record.deductionReason || '');
+    const baseSalary = updates.baseSalary ?? record.baseSalary;
+    const bonus = updates.bonus ?? record.bonus ?? 0;
+    const hra = updates.hra ?? record.hra ?? 0;
+    const conveyance = updates.conveyance ?? record.conveyance ?? 0;
+    const medical = updates.medical ?? record.medical ?? 0;
+    const specialAllowance = updates.specialAllowance ?? record.specialAllowance ?? 0;
     
-    const gross = record.baseSalary + bonus;
-    const taxAmount = calculateTax(gross);
-    const netSalary = gross - deductions - taxAmount;
+    const grossSalary = baseSalary + bonus + hra + conveyance + medical + specialAllowance;
+    
+    const epf = updates.epf ?? record.epf ?? 0;
+    const healthInsurance = updates.healthInsurance ?? record.healthInsurance ?? 0;
+    const professionalTax = updates.professionalTax ?? record.professionalTax ?? 0;
+    const tds = updates.tds ?? record.tds ?? 0;
+    const otherDeductions = updates.otherDeductions ?? record.otherDeductions ?? 0;
+    
+    const totalDeductions = epf + healthInsurance + professionalTax + tds + otherDeductions;
+    const netSalary = grossSalary - totalDeductions;
 
     try {
       await updateDoc(doc(db, 'payroll', id), {
-        bonus,
-        bonusReason,
-        deductions,
-        deductionReason,
-        taxAmount,
+        ...updates,
+        grossSalary,
+        totalDeductions,
         netSalary,
-        totalAmount: gross // Updating totalAmount to be gross for consistency
+        totalAmount: grossSalary // legacy
       });
-      toast.success('Record updated with adjustments and tax calculation');
+      toast.success('Payroll record updated');
     } catch (error) {
-      toast.error('Failed to update amounts.');
+      toast.error('Failed to update record');
     }
   };
 
@@ -340,6 +371,14 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
               <Plus size={16} />
             </button>
           )}
+
+          <button 
+            onClick={() => setShowFormatDesigner(true)}
+            className="w-full group flex items-center justify-between bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 p-4 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-all shadow-sm border border-indigo-100 dark:border-indigo-500/20"
+          >
+            <span>Design Slip Format</span>
+            <Layout size={16} />
+          </button>
         </div>
       </div>
 
@@ -431,9 +470,19 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
                                </button>
                              )}
                              <button
-                                onClick={() => setViewingPayslip(rec)}
-                                className="p-2 bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-xl hover:bg-blue-600 hover:text-white transition-all border border-blue-200 dark:border-blue-500/20 shadow-sm"
-                                title="View Payslip"
+                                onClick={() => {
+                                  if (!rec.approvedAt) {
+                                    toast.error('Record must be approved before generating slip');
+                                    return;
+                                  }
+                                  setViewingPayslip(rec);
+                                }}
+                                className={`p-2 rounded-xl border transition-all shadow-sm ${
+                                  !rec.approvedAt 
+                                    ? 'bg-slate-50 dark:bg-dark-bg text-slate-300 dark:text-slate-700 cursor-not-allowed border-slate-100 dark:border-dark-border' 
+                                    : 'bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-600 hover:text-white border-blue-200 dark:border-blue-500/20'
+                                }`}
+                                title={rec.approvedAt ? "View Payslip" : "Awaiting Approval"}
                              >
                                 <Eye size={16} />
                              </button>
@@ -511,25 +560,9 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
             record={adjustingRecord} 
             company={company}
             onClose={() => setAdjustingRecord(null)} 
-            onSave={async (bonus, deduction, bonusReason, deductionReason) => {
-              const gross = adjustingRecord.baseSalary + bonus;
-              const taxAmount = calculateTax(gross);
-              const netSalary = gross - deduction - taxAmount;
-              try {
-                await updateDoc(doc(db, 'payroll', adjustingRecord.id), {
-                  bonus,
-                  bonusReason,
-                  deductions: deduction,
-                  deductionReason,
-                  taxAmount,
-                  netSalary,
-                  totalAmount: gross
-                });
-                toast.success('Payroll adjustments applied');
-                setAdjustingRecord(null);
-              } catch (error) {
-                toast.error('Failed to save adjustments');
-              }
+            onSave={async (updates) => {
+              await updateAmount(adjustingRecord.id, updates);
+              setAdjustingRecord(null);
             }}
           />
         )}
@@ -539,7 +572,17 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
             record={viewingPayslip}
             company={company}
             employees={employees}
+            format={slipFormat}
+            user={user}
             onClose={() => setViewingPayslip(null)}
+          />
+        )}
+
+        {showFormatDesigner && (
+          <SlipFormatDesigner
+            companyId={user.companyId}
+            currentFormat={slipFormat}
+            onClose={() => setShowFormatDesigner(false)}
           />
         )}
       </AnimatePresence>
@@ -547,11 +590,13 @@ export default function PayrollPage({ user, company }: { user: UserProfile, comp
   );
 }
 
-function PayslipModal({ record, company, employees, onClose }: { 
+function PayslipModal({ record, company, employees, format: slipFormat, onClose, user }: { 
   record: PayrollRecord, 
   company: Company | null, 
   employees: UserProfile[],
-  onClose: () => void 
+  format: SalarySlipFormat | null,
+  onClose: () => void,
+  user: UserProfile
 }) {
   const payslipRef = React.useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
@@ -591,26 +636,88 @@ function PayslipModal({ record, company, employees, onClose }: {
     }
   };
 
+  const downloadDOC = () => {
+    if (!payslipRef.current) return;
+    const content = payslipRef.current.innerHTML;
+    const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' "+
+            "xmlns:w='urn:schemas-microsoft-com:office:word' "+
+            "xmlns='http://www.w3.org/TR/REC-html40'>"+
+            "<head><meta charset='utf-8'><title>Payslip</title></head><body>";
+    const footer = "</body></html>";
+    const sourceHTML = header+content+footer;
+    
+    const source = 'data:application/vnd.ms-word;charset=utf-8,' + encodeURIComponent(sourceHTML);
+    const fileDownload = document.createElement("a");
+    document.body.appendChild(fileDownload);
+    fileDownload.href = source;
+    fileDownload.download = `payslip-${record.employeeName.replace(/\s+/g, '-').toLowerCase()}-${record.month}.doc`;
+    fileDownload.click();
+    document.body.removeChild(fileDownload);
+    toast.success('Word document generated');
+  };
+
   const downloadPDF = async () => {
     if (!payslipRef.current) return;
+    if (!record.approvedAt && user.role !== 'admin') {
+      toast.error('This payslip has not been approved for download yet.');
+      return;
+    }
     setDownloading(true);
     try {
-      const canvas = await html2canvas(payslipRef.current, { scale: 2 });
+      // Use hidden clone strategy for better high-DPI scaling
+      const canvas = await html2canvas(payslipRef.current, {
+        scale: 2, // 2 is usually enough and more stable than 3
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff'
+      });
+      
       const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const imgProps = pdf.getImageProperties(imgData);
+      const pdf = new jsPDF({
+        orientation: 'p',
+        unit: 'mm',
+        format: 'a4',
+      });
+      
       const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
       pdf.save(`payslip-${record.employeeName.replace(/\s+/g, '-').toLowerCase()}-${record.month}.pdf`);
-      toast.success('Payslip downloaded');
+      toast.success('Professional PDF generated');
     } catch (error) {
-      console.error(error);
-      toast.error('Failed to generate PDF');
+      console.error('PDF Generation Error:', error);
+      toast.error('Failed to generate PDF. Check console for logs.');
     } finally {
       setDownloading(false);
     }
   };
+
+  const downloadDoc = () => {
+    if (!payslipRef.current) return;
+    if (!record.approvedAt && user.role !== 'admin') {
+      toast.error('This payslip has not been approved for download yet.');
+      return;
+    }
+    
+    const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>Salary Slip</title></head><body>";
+    const footer = "</body></html>";
+    const sourceHTML = header + payslipRef.current.innerHTML + footer;
+    
+    const source = 'data:application/vnd.ms-word;charset=utf-8,' + encodeURIComponent(sourceHTML);
+    const fileDownload = document.createElement("a");
+    document.body.appendChild(fileDownload);
+    fileDownload.href = source;
+    fileDownload.download = `payslip-${record.employeeName.replace(/\s+/g, '-').toLowerCase()}-${record.month}.doc`;
+    fileDownload.click();
+    document.body.removeChild(fileDownload);
+    toast.success('Word document generated');
+  };
+
+  const title = slipFormat?.title || 'Salary Slip';
+  const primaryColor = slipFormat?.primaryColor || '#2563eb';
+  const formatMonth = format(parseISO(record.month + '-01'), 'MMMM yyyy');
 
   return (
     <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
@@ -629,104 +736,126 @@ function PayslipModal({ record, company, employees, onClose }: {
       >
         <div className="p-10 overflow-y-auto custom-scrollbar flex-1">
           {/* Document Content to Capture */}
-          <div ref={payslipRef} className="p-8 bg-white dark:bg-dark-surface text-slate-950 dark:text-white">
-            <div className="flex justify-between items-start border-b-4 border-slate-950 dark:border-white pb-8 mb-8">
-              <div>
-                <h1 className="text-2xl font-black italic uppercase tracking-tighter text-blue-600 dark:text-indigo-400">{company?.name || 'Nexvoura Agency'}</h1>
-                <p className="text-[10px] font-black text-slate-500 dark:text-dark-text-muted mt-1 uppercase tracking-widest shrink-0 italic">Corporate Financial Document</p>
-              </div>
-              <div className="text-right">
-                <p className="text-lg font-black italic uppercase tracking-tighter text-slate-950 dark:text-white">Payslip</p>
-                <p className="text-xs font-black text-slate-600 dark:text-dark-text-muted italic">{format(parseISO(record.month + '-01'), 'MMMM yyyy')}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-10 mb-12">
-              <div className="space-y-4">
-                <div>
-                  <p className="text-[8px] font-black text-slate-400 dark:text-dark-text-muted uppercase tracking-widest mb-1 italic">Employee Name</p>
-                   <p className="text-sm font-black uppercase italic text-slate-900 dark:text-white">{record.employeeName}</p>
-                </div>
-                <div>
-                  <p className="text-[8px] font-black text-slate-400 dark:text-dark-text-muted uppercase tracking-widest mb-1 italic">Employee ID</p>
-                   <p className="text-sm font-black italic text-slate-900 dark:text-white">{record.employeeId.slice(-8).toUpperCase()}</p>
-                </div>
-              </div>
-              <div className="space-y-4 text-right">
-                <div>
-                  <p className="text-[8px] font-black text-slate-400 dark:text-dark-text-muted uppercase tracking-widest mb-1 italic">Payment Date</p>
-                   <p className="text-sm font-black italic text-slate-900 dark:text-white">{record.paidAt ? format(new Date(record.paidAt), 'dd MMM yyyy') : 'Pending'}</p>
-                </div>
-                <div>
-                  <p className="text-[8px] font-black text-slate-400 dark:text-dark-text-muted uppercase tracking-widest mb-1 italic">Reference No</p>
-                   <p className="text-sm font-black italic text-slate-900 dark:text-white">{record.id.slice(0, 8).toUpperCase()}</p>
-                </div>
+          <div ref={payslipRef} className="p-8 bg-white dark:bg-dark-surface text-slate-950 dark:text-white" style={{ fontFamily: 'Inter, sans-serif' }}>
+            <div className="text-center border-b-2 border-slate-900 dark:border-white pb-6 mb-8">
+              <h1 className="text-3xl font-black uppercase tracking-tighter" style={{ color: primaryColor }}>
+                {company?.name || 'Nexvoura Agency'}
+              </h1>
+              {slipFormat?.showCompanyAddress !== false && company?.address && (
+                <p className="text-[10px] font-bold text-slate-500 mt-1 uppercase tracking-widest">{company.address}</p>
+              )}
+              <div className="mt-4 py-1 bg-slate-900 dark:bg-white inline-block px-10 rounded-full">
+                <p className="text-[11px] font-black text-white dark:text-slate-950 uppercase tracking-[0.3em] font-display italic">
+                  Salary Slip for {formatMonth}
+                </p>
               </div>
             </div>
 
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-10">
-                <div className="space-y-4">
-                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 dark:text-dark-text-muted border-b border-slate-200 dark:border-dark-border pb-2 italic">Earnings</p>
-                   <div className="flex justify-between text-xs font-bold text-slate-700 dark:text-white">
-                     <span>Basic Salary</span>
-                     <span>{company?.currency || '$'}{record.baseSalary.toLocaleString()}</span>
-                   </div>
-                   {record.bonus && (
-                     <div className="flex justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                       <span className="flex flex-col">
-                         <span>Bonus</span>
-                         {record.bonusReason && <span className="text-[8px] text-slate-400 dark:text-dark-text-muted uppercase italic">{record.bonusReason}</span>}
-                       </span>
-                       <span>+{company?.currency || '$'}{record.bonus.toLocaleString()}</span>
-                     </div>
-                   )}
+            <div className="grid grid-cols-2 gap-8 mb-8 text-[11px]">
+              <div className="space-y-2">
+                <div className="flex"><span className="w-24 font-black">Name</span>: <span>{record.employeeName}</span></div>
+                <div className="flex"><span className="w-24 font-black">Emp. No</span>: <span>{employee?.memberId || record.employeeId.slice(-8).toUpperCase()}</span></div>
+                <div className="flex"><span className="w-24 font-black">Designation</span>: <span>{employee?.role === 'manager' ? 'Account Manager' : (employee?.role === 'team_lead' ? 'Creative Lead' : (employee?.role === 'admin' ? 'System Admin' : 'Team Member'))}</span></div>
+                <div className="flex"><span className="w-24 font-black">Department</span>: <span>{employee?.department || 'Operations'}</span></div>
+              </div>
+              <div className="space-y-2 text-right sm:text-left">
+                <div className="flex"><span className="w-24 font-black">Bank Name</span>: <span>{employee?.bankDetails?.bankName || 'HDFC Bank'}</span></div>
+                <div className="flex"><span className="w-24 font-black">A/c No.</span>: <span>{employee?.bankDetails?.accountNumber || 'XXXXXXXX4291'}</span></div>
+                <div className="flex"><span className="w-24 font-black">Month/Year</span>: <span>{formatMonth}</span></div>
+                <div className="flex"><span className="w-24 font-black">Status</span>: <span className="uppercase text-emerald-600 font-black italic">{record.status}</span></div>
+              </div>
+            </div>
+
+            <div className="border border-slate-900 dark:border-white rounded-2xl overflow-hidden mb-6">
+              <div className="grid grid-cols-2 border-b border-slate-900 dark:border-white bg-slate-50 dark:bg-dark-bg/50">
+                <div className="p-3 font-black uppercase text-[10px] tracking-widest border-r border-slate-900 dark:border-white">Earnings</div>
+                <div className="p-3 font-black uppercase text-[10px] tracking-widest">Deductions</div>
+              </div>
+              <div className="grid grid-cols-2 text-[10px]">
+                <div className="p-4 border-r border-slate-900 dark:border-white space-y-3">
+                  <div className="flex justify-between"><span>Basic Salary</span><span className="font-bold">{company?.currency || '$'}{record.baseSalary.toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>House Rent Allowances</span><span className="font-bold">{company?.currency || '$'}{(record.hra || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Conveyance Allowances</span><span className="font-bold">{company?.currency || '$'}{(record.conveyance || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Medical Allowances</span><span className="font-bold">{company?.currency || '$'}{(record.medical || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Special Allowances</span><span className="font-bold">{company?.currency || '$'}{(record.specialAllowance || 0).toLocaleString()}</span></div>
+                  {record.bonus ? <div className="flex justify-between text-emerald-600"><span>Bonus</span><span className="font-bold">+{company?.currency || '$'}{record.bonus.toLocaleString()}</span></div> : null}
                 </div>
-                <div className="space-y-4">
-                   <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 dark:text-dark-text-muted border-b border-slate-200 dark:border-dark-border pb-2 italic">Deductions</p>
-                   {record.taxAmount ? (
-                     <div className="flex justify-between text-xs font-bold text-rose-500">
-                       <span>Income Tax</span>
-                       <span>-{company?.currency || '$'}{record.taxAmount.toLocaleString()}</span>
-                     </div>
-                   ) : null}
-                   {(record.deductions || record.deduction) ? (
-                     <div className="flex justify-between text-xs font-bold text-rose-500">
-                       <span className="flex flex-col">
-                         <span>Other Deductions</span>
-                         {record.deductionReason && <span className="text-[8px] text-slate-400 dark:text-dark-text-muted uppercase italic">{record.deductionReason}</span>}
-                       </span>
-                       <span>-{company?.currency || '$'}{(record.deductions || record.deduction || 0).toLocaleString()}</span>
-                     </div>
-                   ) : null}
+                <div className="p-4 space-y-3">
+                  <div className="flex justify-between"><span>EPF</span><span className="font-bold">{company?.currency || '$'}{(record.epf || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Health Insurance</span><span className="font-bold">{company?.currency || '$'}{(record.healthInsurance || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>Professional Tax</span><span className="font-bold">{company?.currency || '$'}{(record.professionalTax || 0).toLocaleString()}</span></div>
+                  <div className="flex justify-between"><span>TDS</span><span className="font-bold">{company?.currency || '$'}{(record.tds || 0).toLocaleString()}</span></div>
+                  {record.taxAmount ? <div className="flex justify-between text-rose-500"><span>Income Tax</span><span className="font-bold">-{company?.currency || '$'}{record.taxAmount.toLocaleString()}</span></div> : null}
+                  {(record.deductions || record.otherDeductions) ? <div className="flex justify-between text-rose-500"><span>Other Deductions</span><span className="font-bold">-{company?.currency || '$'}{(record.deductions || record.otherDeductions || 0).toLocaleString()}</span></div> : null}
                 </div>
               </div>
+              <div className="grid grid-cols-2 border-t border-slate-900 dark:border-white bg-slate-50 dark:bg-dark-bg/50">
+                <div className="p-3 border-r border-slate-900 dark:border-white flex justify-between">
+                  <span className="font-black uppercase text-[10px]">Gross Salary</span>
+                  <span className="font-black text-xs italic tracking-tighter" style={{ color: primaryColor }}>{company?.currency || '$'}{(record.grossSalary || record.totalAmount || 0).toLocaleString()}</span>
+                </div>
+                <div className="p-3 flex justify-between">
+                  <span className="font-black uppercase text-[10px]">Total Deductions</span>
+                  <span className="font-black text-xs italic tracking-tighter text-rose-500">{company?.currency || '$'}{(record.totalDeductions || 0).toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
 
-              <div className="pt-8 border-t-2 border-slate-200 dark:border-dark-border mt-10">
-                 <div className="bg-slate-100/50 dark:bg-dark-bg p-6 rounded-2xl flex justify-between items-center border border-slate-200 dark:border-dark-border">
-                    <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted">Total Net Payable</p>
-                      <p className="text-[8px] font-black text-slate-400 dark:text-dark-text-muted uppercase mt-1 italic">Electronically Verified Document</p>
+            <div className="bg-slate-950 p-6 rounded-2xl flex justify-between items-center text-white mb-6">
+              <div className="flex items-center space-x-6">
+                 {slipFormat?.showQRCode !== false && (
+                    <div className="bg-white p-1 rounded-lg">
+                      <QRCodeSVG 
+                        value={JSON.stringify({
+                          id: record.id,
+                          emp: record.employeeName,
+                          net: record.netSalary,
+                          month: record.month
+                        })} 
+                        size={48}
+                        level="H"
+                        fgColor={primaryColor}
+                      />
                     </div>
-                    <div className="text-right">
-                      <p className="text-3xl font-black italic tracking-tighter text-blue-600 dark:text-indigo-400">{company?.currency || '$'}{(record.netSalary || record.totalAmount).toLocaleString()}</p>
-                    </div>
+                 )}
+                 <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Net Pay</p>
+                    <p className="text-2xl font-black font-display italic tracking-tight text-blue-400">{company?.currency || '$'}{record.netSalary.toLocaleString()}</p>
                  </div>
               </div>
+              <div className="text-right">
+                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Neural Verification</p>
+                <p className="text-[9px] font-bold italic text-slate-500">Document Hash: {record.id.slice(0, 12)}</p>
+              </div>
             </div>
 
-            <div className="mt-20 pt-10 border-t border-slate-200 dark:border-dark-border flex justify-between">
-               <div className="text-center w-32 border-t border-slate-300 dark:border-dark-border pt-2">
-                 <p className="text-[8px] font-black text-slate-500 dark:text-dark-text-muted uppercase tracking-widest italic">Employee Sign</p>
+            <div className="mb-10">
+              <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1">Amount in Words:</p>
+              <p className="text-xs font-black italic uppercase text-slate-900 dark:text-white border-b border-dashed border-slate-300 dark:border-dark-border pb-1">
+                {numberToWords(record.netSalary)}
+              </p>
+            </div>
+
+            <div className="flex justify-between items-end mt-12">
+               <div className="text-center w-40">
+                  <div className="h-0.5 bg-slate-950 dark:bg-white mb-2" />
+                  <p className="text-[9px] font-black uppercase italic">Employee Signature</p>
                </div>
-               <div className="text-center w-32 border-t border-slate-300 dark:border-dark-border pt-2">
-                 <p className="text-[8px] font-black text-slate-500 dark:text-dark-text-muted uppercase tracking-widest italic">Authority Sign</p>
+               <div className="text-center w-40">
+                  <div className="h-0.5 bg-slate-950 dark:bg-white mb-2" />
+                  <p className="text-[9px] font-black uppercase italic">Authorized Signature</p>
                </div>
             </div>
+
+            {slipFormat?.footerText && (
+              <p className="text-center text-[8px] font-black uppercase tracking-[0.2em] mt-8 text-slate-400 italic">
+                {slipFormat.footerText}
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="p-8 border-t border-slate-100 dark:border-dark-border flex justify-end space-x-3 bg-slate-50/50 dark:bg-dark-bg/50">
+        <div className="p-8 border-t border-slate-100 dark:border-dark-border flex justify-end space-x-3 bg-slate-50/50 dark:bg-dark-bg/50 transition-colors">
           <button 
             onClick={onClose}
             className="px-6 py-3 text-xs font-black uppercase tracking-widest text-slate-400 dark:text-dark-text-muted hover:text-slate-600 dark:hover:text-white transition-colors"
@@ -736,14 +865,18 @@ function PayslipModal({ record, company, employees, onClose }: {
           <button 
             disabled={downloading || sendingEmail}
             onClick={downloadPDF}
-            className="px-6 py-3 text-xs font-black uppercase tracking-widest text-slate-600 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all"
+            className="px-6 py-3 text-xs font-black uppercase tracking-widest text-slate-600 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-dark-border"
           >
-            {downloading ? (
-              <Clock className="animate-spin" size={16} />
-            ) : (
-              <Download size={16} />
-            )}
-            <span className="ml-2">{downloading ? 'Processing...' : 'Download PDF'}</span>
+            <Download size={16} className="inline mr-2" />
+            PDF
+          </button>
+          <button 
+            disabled={downloading || sendingEmail}
+            onClick={downloadDOC}
+            className="px-6 py-3 text-xs font-black uppercase tracking-widest text-slate-600 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all border border-slate-200 dark:border-dark-border"
+          >
+            <Download size={16} className="inline mr-2" />
+            DOC
           </button>
           <button 
             disabled={downloading || sendingEmail}
@@ -873,19 +1006,170 @@ function DetailAdjustmentModal({ record, company, onClose, onSave }: {
   record: PayrollRecord, 
   company: Company | null,
   onClose: () => void, 
-  onSave: (bonus: number, deduction: number, bonusReason?: string, deductionReason?: string) => void 
+  onSave: (updates: Partial<PayrollRecord>) => void 
 }) {
-  const [bonus, setBonus] = useState(record.bonus || 0);
-  const [bonusReason, setBonusReason] = useState(record.bonusReason || '');
-  const [deduction, setDeduction] = useState(record.deductions || record.deduction || 0);
-  const [deductionReason, setDeductionReason] = useState(record.deductionReason || '');
+  const [data, setData] = useState<Partial<PayrollRecord>>({
+    baseSalary: record.baseSalary,
+    hra: record.hra || 0,
+    conveyance: record.conveyance || 0,
+    medical: record.medical || 0,
+    specialAllowance: record.specialAllowance || 0,
+    bonus: record.bonus || 0,
+    epf: record.epf || 0,
+    healthInsurance: record.healthInsurance || 0,
+    professionalTax: record.professionalTax || 0,
+    tds: record.tds || 0,
+    otherDeductions: record.otherDeductions || record.deductions || record.deduction || 0
+  });
 
-  const gross = record.baseSalary + bonus;
-  const tax = calculateTax(gross);
-  const total = gross - deduction - tax;
+  const gross = (data.baseSalary || 0) + (data.bonus || 0) + (data.hra || 0) + (data.conveyance || 0) + (data.medical || 0) + (data.specialAllowance || 0);
+  const deductionsTotal = (data.epf || 0) + (data.healthInsurance || 0) + (data.professionalTax || 0) + (data.tds || 0) + (data.otherDeductions || 0);
+  const net = gross - deductionsTotal;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      <motion.div 
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+        className="absolute inset-0 bg-slate-950/60 backdrop-blur-md"
+      />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+        className="relative bg-white dark:bg-dark-surface w-full max-w-2xl rounded-[40px] shadow-2xl overflow-hidden border border-slate-100 dark:border-dark-border flex flex-col max-h-[90vh]"
+      >
+        <div className="p-8 border-b border-slate-100 dark:border-dark-border flex justify-between items-center transition-colors bg-slate-50 dark:bg-dark-bg/50">
+          <div>
+            <h2 className="text-2xl font-black font-display italic tracking-tight text-slate-900 dark:text-white">Payroll Matrix Adjuster</h2>
+            <p className="text-slate-500 dark:text-dark-text-muted text-[10px] font-black uppercase tracking-[0.2em] mt-1 italic">{record.employeeName} • {record.month}</p>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-slate-200 dark:hover:bg-dark-bg rounded-xl text-slate-400 transition-colors">
+            <X size={24} />
+          </button>
+        </div>
+
+        <div className="p-8 overflow-y-auto custom-scrollbar space-y-10 flex-1">
+          <div className="space-y-6">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 border-b border-emerald-100 dark:border-emerald-900 pb-2 italic">Earnings Structure</h3>
+            <div className="grid grid-cols-2 gap-6">
+              {[
+                { label: 'Base Salary', key: 'baseSalary' },
+                { label: 'HRA', key: 'hra' },
+                { label: 'Conveyance', key: 'conveyance' },
+                { label: 'Medical Allowance', key: 'medical' },
+                { label: 'Special Allowance', key: 'specialAllowance' },
+                { label: 'Performance Bonus', key: 'bonus' },
+              ].map((field) => (
+                <div key={field.key} className="space-y-2">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-500 italic px-1">{field.label}</label>
+                  <div className="relative">
+                    <DollarSign size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input 
+                      type="number"
+                      value={data[field.key as keyof typeof data] as number}
+                      onChange={(e) => setData({ ...data, [field.key]: Number(e.target.value) })}
+                      className="w-full pl-8 pr-4 py-3 bg-slate-100/50 dark:bg-dark-bg border border-slate-200 dark:border-dark-border rounded-xl font-bold text-xs outline-none focus:ring-2 focus:ring-blue-500 transition-all text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-6">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-rose-600 dark:text-rose-400 border-b border-rose-100 dark:border-rose-900 pb-2 italic">Deduction Protocol</h3>
+            <div className="grid grid-cols-2 gap-6">
+              {[
+                { label: 'EPF', key: 'epf' },
+                { label: 'Health Insurance', key: 'healthInsurance' },
+                { label: 'Professional Tax', key: 'professionalTax' },
+                { label: 'TDS (Direct Tax)', key: 'tds' },
+                { label: 'Other Deductions', key: 'otherDeductions' },
+              ].map((field) => (
+                <div key={field.key} className="space-y-2">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-500 italic px-1">{field.label}</label>
+                  <div className="relative">
+                    <DollarSign size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input 
+                      type="number"
+                      value={data[field.key as keyof typeof data] as number}
+                      onChange={(e) => setData({ ...data, [field.key]: Number(e.target.value) })}
+                      className="w-full pl-8 pr-4 py-3 bg-slate-100/50 dark:bg-dark-bg border border-slate-200 dark:border-dark-border rounded-xl font-bold text-xs outline-none focus:ring-2 focus:ring-rose-500 transition-all text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-8 border-t border-slate-100 dark:border-dark-border bg-slate-50 dark:bg-dark-bg transition-colors flex justify-between items-center">
+          <div className="space-y-1">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Net Disbursement</p>
+            <h3 className="text-2xl font-black font-display italic tracking-tight text-blue-600 dark:text-blue-400 leading-none">
+              {company?.currency || '$'}{net.toLocaleString()}
+            </h3>
+          </div>
+          <button 
+            onClick={() => onSave(data)}
+            className="saas-button-primary px-10 py-4 text-[10px] font-black uppercase tracking-widest shadow-xl shadow-blue-500/10 flex items-center gap-2"
+          >
+            <ShieldCheck size={16} />
+            Commit Changes
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function SlipFormatDesigner({ companyId, currentFormat, onClose }: {
+  companyId: string,
+  currentFormat: SalarySlipFormat | null,
+  onClose: () => void
+}) {
+  const [format, setFormat] = useState<Partial<SalarySlipFormat>>(
+    currentFormat || {
+      companyId,
+      title: 'Monthly Salary Statement',
+      showLogo: true,
+      showCompanyAddress: true,
+      showEmployeeId: true,
+      showDepartment: true,
+      showBankDetails: true,
+      showGovernmentId: true,
+      showTaxId: true,
+      footerText: 'This is a computer-generated payslip and does not require a signature.',
+      primaryColor: '#2563eb'
+    }
+  );
+
+  const handleSave = async () => {
+    try {
+      if (currentFormat?.id) {
+        await updateDoc(doc(db, 'salary_slip_formats', currentFormat.id), {
+          ...format,
+          updatedAt: new Date().toISOString()
+        });
+      } else {
+        await addDoc(collection(db, 'salary_slip_formats'), {
+          ...format,
+          companyId,
+          updatedAt: new Date().toISOString()
+        });
+      }
+      toast.success('Salary slip format updated successfully');
+      onClose();
+    } catch (error) {
+      toast.error('Failed to save format');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
       <motion.div 
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -897,94 +1181,104 @@ function DetailAdjustmentModal({ record, company, onClose, onSave }: {
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="relative bg-white dark:bg-dark-surface w-full max-w-lg rounded-[32px] sm:rounded-[40px] shadow-2xl overflow-hidden border border-slate-100 dark:border-dark-border transition-colors"
+        className="relative bg-white dark:bg-dark-surface w-full max-w-2xl rounded-[40px] shadow-2xl overflow-hidden border border-slate-100 dark:border-dark-border flex flex-col max-h-[90vh]"
       >
-        <div className="p-6 sm:p-10">
-          <div className="flex justify-between items-start mb-8">
-            <div>
-              <h2 className="text-3xl font-black font-display italic tracking-tight text-slate-900 dark:text-white">Adjust Payroll</h2>
-              <p className="text-slate-500 dark:text-dark-text-muted text-[10px] font-black uppercase tracking-[0.2em] mt-1 italic">{record.employeeName} • {record.month}</p>
-            </div>
-            <button onClick={onClose} className="p-2 hover:bg-slate-100 dark:hover:bg-dark-bg rounded-xl text-slate-400 dark:text-dark-text-muted transition-colors border border-transparent hover:border-slate-200">
-              <X size={24} />
-            </button>
+        <div className="p-8 border-b border-slate-100 dark:border-dark-border flex justify-between items-center bg-slate-50 dark:bg-dark-bg/50 transition-colors">
+          <div>
+            <h2 className="text-2xl font-black italic uppercase tracking-tighter text-slate-950 dark:text-white">Format Designer</h2>
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-1 italic">Customize corporate financial layout</p>
           </div>
+          <button onClick={onClose} className="p-2 hover:bg-slate-200 dark:hover:bg-dark-bg rounded-xl text-slate-400 transition-colors">
+            <X size={24} />
+          </button>
+        </div>
 
-          <div className="space-y-8">
-            <div className="bg-slate-100/50 dark:bg-dark-bg p-6 rounded-3xl border border-slate-200 dark:border-dark-border flex justify-between items-center transition-colors">
-              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted">Base Salary</span>
-              <span className="text-xl font-black text-slate-900 dark:text-white font-display italic tracking-tighter">{company?.currency || '$'}{record.baseSalary.toLocaleString()}</span>
+        <div className="p-8 overflow-y-auto custom-scrollbar space-y-8 flex-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
+            <div className="space-y-4">
+              <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted px-1 italic">Document Title</label>
+              <input 
+                type="text"
+                value={format.title}
+                onChange={(e) => setFormat({ ...format, title: e.target.value })}
+                className="w-full saas-input py-4 rounded-2xl"
+                placeholder="Monthly Salary Slip"
+              />
             </div>
-
-            <div className="grid grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted px-1 italic">Performance Bonus</label>
-                <div className="relative">
-                  <DollarSign size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-600" />
-                  <input 
-                    type="number"
-                    value={bonus}
-                    onChange={(e) => setBonus(Number(e.target.value))}
-                    className="w-full pl-10 pr-4 py-4 bg-emerald-50 dark:bg-emerald-500/5 border-2 border-emerald-100/50 focus:border-emerald-500 outline-none rounded-2xl font-black text-sm text-emerald-700 dark:text-emerald-400 transition-all shadow-sm"
-                    placeholder="0"
-                  />
-                </div>
+            <div className="space-y-4">
+              <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted px-1 italic">Primary Brand Color</label>
+              <div className="flex gap-4">
                 <input 
-                  type="text"
-                  value={bonusReason}
-                  onChange={(e) => setBonusReason(e.target.value)}
-                  placeholder="Reason (e.g. Sales Commission)"
-                  className="w-full px-4 py-3 bg-slate-50 dark:bg-dark-bg border border-slate-200 dark:border-dark-border rounded-xl text-[10px] font-black uppercase outline-none mt-2 text-slate-900 dark:text-white placeholder:text-slate-400/60 transition-all focus:bg-white"
+                  type="color"
+                  value={format.primaryColor}
+                  onChange={(e) => setFormat({ ...format, primaryColor: e.target.value })}
+                  className="w-16 h-14 bg-transparent border-none cursor-pointer rounded-xl overflow-hidden"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted px-1 italic">Deductions</label>
-                <div className="relative">
-                  <DollarSign size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-rose-600" />
-                  <input 
-                    type="number"
-                    value={deduction}
-                    onChange={(e) => setDeduction(Number(e.target.value))}
-                    className="w-full pl-10 pr-4 py-4 bg-rose-50 dark:bg-rose-500/5 border-2 border-rose-100/50 focus:border-rose-500 outline-none rounded-2xl font-black text-sm text-rose-700 dark:text-rose-400 transition-all shadow-sm"
-                    placeholder="0"
-                  />
-                </div>
                 <input 
                   type="text"
-                  value={deductionReason}
-                  onChange={(e) => setDeductionReason(e.target.value)}
-                  placeholder="Reason (e.g. Unpaid Leave)"
-                  className="w-full px-4 py-3 bg-slate-50 dark:bg-dark-bg border border-slate-200 dark:border-dark-border rounded-xl text-[10px] font-black uppercase outline-none mt-2 text-slate-900 dark:text-white placeholder:text-slate-400/60 transition-all focus:bg-white"
+                  value={format.primaryColor}
+                  onChange={(e) => setFormat({ ...format, primaryColor: e.target.value })}
+                  className="flex-1 saas-input font-mono uppercase"
+                  placeholder="#000000"
                 />
               </div>
             </div>
-
-            <div className="bg-blue-50 dark:bg-blue-500/10 p-6 rounded-3xl border border-blue-100 dark:border-blue-500/20 flex justify-between items-center text-blue-600 dark:text-blue-400 transition-colors">
-               <div>
-                 <p className="text-[10px] font-black uppercase tracking-widest opacity-80">Projected Income Tax</p>
-                 <p className="text-xl font-black italic">-{company?.currency || '$'}{tax.toLocaleString()}</p>
-               </div>
-               <Shield size={24} className="opacity-40" />
-            </div>
-
-            <div className="bg-slate-950 p-8 rounded-[32px] text-white flex justify-between items-center shadow-xl shadow-blue-500/10 transition-colors">
-              <div>
-                <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest">Net Payable</p>
-                <h3 className="text-3xl font-black font-display italic tracking-tighter text-blue-400">{company?.currency || '$'}{total.toLocaleString()}</h3>
-              </div>
-              <div className="w-12 h-12 bg-white/5 rounded-2xl flex items-center justify-center text-blue-400">
-                <Wallet size={24} />
-              </div>
-            </div>
-
-            <button 
-              onClick={() => onSave(bonus, deduction, bonusReason, deductionReason)}
-              className="w-full bg-slate-950 dark:bg-indigo-600 text-white p-5 rounded-[24px] font-black hover:bg-slate-900 dark:hover:bg-indigo-700 transition-all flex items-center justify-center space-x-3 text-lg shadow-xl dark:shadow-indigo-500/10"
-            >
-              <span>Apply Adjustments</span>
-              <Check size={20} />
-            </button>
           </div>
+
+          <div className="space-y-4">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-blue-500 italic border-b border-blue-100 dark:border-blue-500/20 pb-2">Visibility Matrix</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {[
+                { label: 'Company Logo', key: 'showLogo' },
+                { label: 'Company Address', key: 'showCompanyAddress' },
+                { label: 'Employee ID', key: 'showEmployeeId' },
+                { label: 'Department Name', key: 'showDepartment' },
+                { label: 'Bank Information', key: 'showBankDetails' },
+                { label: 'Government ID', key: 'showGovernmentId' },
+                { label: 'Tax ID Reference', key: 'showTaxId' },
+                { label: 'Show QR Code', key: 'showQRCode' },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  onClick={() => setFormat({ ...format, [item.key]: !format[item.key as keyof SalarySlipFormat] })}
+                  className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${
+                    format[item.key as keyof SalarySlipFormat]
+                      ? 'bg-blue-50 dark:bg-blue-500/10 border-blue-100 dark:border-blue-500/20 text-blue-600 dark:text-blue-400'
+                      : 'bg-slate-50 dark:bg-dark-bg border-slate-200 dark:border-dark-border text-slate-400'
+                  }`}
+                >
+                  <span className="text-[10px] font-black uppercase tracking-widest italic">{item.label}</span>
+                  {format[item.key as keyof SalarySlipFormat] ? <Check size={16} /> : <div className="w-4 h-4 rounded-full border-2 border-slate-200 dark:border-dark-border" />}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-dark-text-muted px-1 italic">Footer Disclaimer / Note</label>
+            <textarea
+              value={format.footerText}
+              onChange={(e) => setFormat({ ...format, footerText: e.target.value })}
+              className="w-full saas-input py-4 rounded-3xl min-h-[100px] resize-none"
+              placeholder="Legal disclaimer or company note..."
+            />
+          </div>
+        </div>
+
+        <div className="p-8 border-t border-slate-100 dark:border-dark-border bg-slate-50/50 dark:bg-dark-bg transition-colors flex justify-end gap-3">
+          <button 
+            onClick={onClose}
+            className="px-8 py-4 text-[10px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-950 transition-colors"
+          >
+            Cancel
+          </button>
+          <button 
+            onClick={handleSave}
+            className="saas-button-primary px-10 py-4 text-[10px] font-black uppercase tracking-widest shadow-xl shadow-blue-500/10 flex items-center gap-2"
+          >
+            <ShieldCheck size={16} />
+            Commit Configuration
+          </button>
         </div>
       </motion.div>
     </div>

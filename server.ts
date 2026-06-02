@@ -16,6 +16,14 @@ async function startServer() {
   const PORT = 3000;
 
   app.use(express.json());
+  
+  // Request logging middleware
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api')) {
+      console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+    }
+    next();
+  });
 
   // API Routes
   app.get("/api/health", (req, res) => {
@@ -121,6 +129,12 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
+    
+    // Explicitly handle 404 for API routes to avoid returning HTML
+    app.all("/api/*", (req, res) => {
+      res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+    });
+
     app.get("*", (req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

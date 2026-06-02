@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { chatService } from '../services/chatService';
 import { Conversation, ChatMessage, UserProfile, UserPresence } from '../types';
 import { usePresence } from '../contexts/PresenceContext';

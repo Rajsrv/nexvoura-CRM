@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { blogService, MediaAsset } from '../services/blogService';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { hasPermission } from '../lib/permissions';

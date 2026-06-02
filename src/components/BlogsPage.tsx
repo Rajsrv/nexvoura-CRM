@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { blogService, Blog, BlogStyling } from '../services/blogService';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { useNavigate, Link } from 'react-router-dom';
@@ -123,19 +123,19 @@ export const BlogsPage = () => {
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto min-h-screen pb-24">
+    <div className="p-4 sm:p-8 max-w-7xl mx-auto min-h-screen pb-24">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-8 sm:mb-12 gap-4 lg:gap-6">
         <div>
-          <h1 className="text-4xl font-black italic uppercase tracking-tight text-white mb-2">Blog Systems</h1>
-          <p className="text-slate-400 font-medium tracking-wide">Manage company publications and content delivery.</p>
+          <h1 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tight text-white mb-2 leading-none">Blog Systems</h1>
+          <p className="text-slate-400 font-medium tracking-wide text-xs sm:text-sm">Manage company publications and content delivery.</p>
         </div>
         {canManage && (
           <button 
             onClick={() => setShowCreateModal(true)}
-            className="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-widest text-xs transition-all shadow-xl shadow-indigo-500/20 flex items-center space-x-3 rounded-2xl group"
+            className="w-full lg:w-auto px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-widest text-[9px] sm:text-xs transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center space-x-3 rounded-xl sm:rounded-2xl group"
           >
-            <Plus size={18} className="group-hover:rotate-90 transition-transform" />
+            <Plus size={16} className="group-hover:rotate-90 transition-transform" />
             <span>Initialize Publication</span>
           </button>
         )}

@@ -10,7 +10,7 @@ import {
   ExternalLink, Lock, X, FileSpreadsheet
 } from 'lucide-react';
 import { db } from '../firebase';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import NexvouraLoader from './NexvouraLoader';
 import { UserProfile, BankDetails, GovernmentId, SalaryHike, EmployeeDocument } from '../types';
 import { motion, AnimatePresence } from 'motion/react';

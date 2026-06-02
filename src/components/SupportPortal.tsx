@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supportService } from '../services/supportService';
 import { SupportTicket, SupportMessage } from '../types';
+import { useAuth } from '../contexts/AuthContext';
 import { 
   LifeBuoy, 
   Send, 
@@ -11,21 +12,28 @@ import {
   Clock, 
   AlertCircle,
   X,
-  ChevronLeft
+  ChevronLeft,
+  Paperclip,
+  Image as ImageIcon,
+  FileText
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO } from 'date-fns';
 
 export default function SupportPortal() {
+  const { user, company } = useAuth();
   const [step, setStep] = useState<'info' | 'chat'>('info');
-  const [userName, setUserName] = useState('');
-  const [userEmail, setUserEmail] = useState('');
+  const [userName, setUserName] = useState(user?.name || '');
+  const [userEmail, setUserEmail] = useState(user?.email || '');
   const [subject, setSubject] = useState('');
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Restore session from localStorage if exists
   useEffect(() => {
@@ -61,6 +69,31 @@ export default function SupportPortal() {
     setIsLoading(false);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+
+    Array.from(files).forEach(file => {
+      if (file.size > 2 * 1024 * 1024) {
+        alert('File too large. Max 2MB per attachment.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAttachments(prev => [...prev, reader.result as string]);
+      };
+      reader.readAsDataURL(file);
+    });
+    
+    // Reset input
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleStartChat = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName || !userEmail || !subject) return;
@@ -70,7 +103,9 @@ export default function SupportPortal() {
       const { id, token } = await supportService.createTicket({
         userName,
         userEmail,
-        subject
+        subject,
+        companyId: company?.id,
+        companyName: company?.name
       });
       localStorage.setItem('nexvoura_support_ticket', JSON.stringify({ id, token }));
       
@@ -94,13 +129,15 @@ export default function SupportPortal() {
     if (!newMessage.trim() || !ticket) return;
 
     const msg = newMessage.trim();
+    const atts = [...attachments];
     setNewMessage('');
+    setAttachments([]);
 
     await supportService.sendMessage(ticket.id, msg, {
       id: 'guest',
       name: ticket.userName,
       role: 'user'
-    });
+    }, atts);
   };
 
   const handleExitChat = () => {
@@ -196,10 +233,16 @@ export default function SupportPortal() {
         <div className="flex items-center space-x-6">
            <div className="hidden md:block text-right">
              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Support Agent</p>
-             <p className="text-xs font-bold text-slate-900 dark:text-white">Nexvoura Super Admin</p>
+             <p className="text-xs font-bold text-slate-900 dark:text-white">{ticket?.agentName || 'Nexvoura Super Admin'}</p>
            </div>
-           <div className="w-10 h-10 rounded-xl bg-brand-primary/10 flex items-center justify-center text-brand-primary">
-             <LifeBuoy size={24} />
+           <div className="w-10 h-10 rounded-xl bg-brand-primary/10 flex items-center justify-center text-brand-primary overflow-hidden">
+             {ticket?.agentName ? (
+                <div className="w-full h-full bg-brand-primary flex items-center justify-center text-white font-black">
+                  {ticket.agentName.charAt(0)}
+                </div>
+             ) : (
+                <LifeBuoy size={24} />
+             )}
            </div>
         </div>
       </header>
@@ -230,6 +273,16 @@ export default function SupportPortal() {
                         : 'bg-white dark:bg-dark-surface text-slate-900 dark:text-white border border-slate-100 dark:border-dark-border rounded-tl-none'
                     }`}>
                       {msg.content}
+                      
+                      {msg.attachments && msg.attachments.length > 0 && (
+                        <div className="mt-3 grid grid-cols-1 gap-2">
+                          {msg.attachments.map((url, i) => (
+                            <div key={i} className="rounded-xl overflow-hidden border border-white/20">
+                              <img src={url} alt="Attachment" className="max-w-full h-auto" />
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center space-x-2 mt-2 px-1">
                       <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{msg.senderName}</span>
@@ -248,21 +301,55 @@ export default function SupportPortal() {
       {/* Footer input */}
       <footer className="p-6 bg-white dark:bg-dark-surface border-t border-slate-100 dark:border-dark-border">
         <div className="max-w-4xl mx-auto">
-          <form onSubmit={handleSendMessage} className="relative flex items-center">
-            <input 
-              type="text" 
-              placeholder="Transmit message to support..."
-              value={newMessage}
-              onChange={(e) => setNewMessage(e.target.value)}
-              className="w-full pl-6 pr-16 py-4 bg-slate-50 dark:bg-dark-bg border border-transparent dark:border-dark-border rounded-[24px] text-sm font-bold focus:ring-2 focus:ring-brand-primary/20 transition-all text-slate-900 dark:text-white shadow-inner"
-            />
-            <button 
-              type="submit"
-              disabled={!newMessage.trim()}
-              className="absolute right-2 p-3 bg-brand-primary text-white rounded-2xl hover:scale-110 active:scale-95 transition-all shadow-lg shadow-brand-primary/20 disabled:scale-100 disabled:opacity-50"
-            >
-              <Send size={20} />
-            </button>
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {attachments.map((url, i) => (
+                <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-dark-border group">
+                  <img src={url} alt="Preview" className="w-full h-full object-cover" />
+                  <button 
+                    onClick={() => removeAttachment(i)}
+                    className="absolute top-1 right-1 bg-white/80 dark:bg-dark-surface/80 p-1 rounded-lg text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleSendMessage} className="relative flex items-center space-x-2">
+            <div className="flex-1 relative flex items-center">
+              <button 
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="absolute left-3 p-2 text-slate-400 hover:text-brand-primary transition-colors"
+                title="Attach Screenshot/Media"
+              >
+                <Paperclip size={20} />
+              </button>
+              <input 
+                type="file"
+                multiple
+                accept="image/*"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <input 
+                type="text" 
+                placeholder="Transmit message to support..."
+                value={newMessage}
+                onChange={(e) => setNewMessage(e.target.value)}
+                className="w-full pl-12 pr-16 py-4 bg-slate-50 dark:bg-dark-bg border border-transparent dark:border-dark-border rounded-[24px] text-sm font-bold focus:ring-2 focus:ring-brand-primary/20 transition-all text-slate-900 dark:text-white shadow-inner"
+              />
+              <button 
+                type="submit"
+                disabled={!newMessage.trim() && attachments.length === 0}
+                className="absolute right-2 p-3 bg-brand-primary text-white rounded-2xl hover:scale-110 active:scale-95 transition-all shadow-lg shadow-brand-primary/20 disabled:scale-100 disabled:opacity-50"
+              >
+                <Send size={20} />
+              </button>
+            </div>
           </form>
           <p className="text-center text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-4">
             System Directive: Response times may vary based on neural grid load.

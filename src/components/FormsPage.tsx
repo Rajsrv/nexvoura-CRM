@@ -66,7 +66,7 @@ import {
   useSortable
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { formService, DynamicForm, FormField, FormSubmission, FormStyling, FormRedirect } from '../services/formService';
 import { FormPreview } from './FormPreview';
 import { Timestamp } from 'firebase/firestore';

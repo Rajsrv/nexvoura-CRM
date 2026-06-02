@@ -1,6 +1,7 @@
-import { auth, db } from './firebaseAdmin.ts';
+import { auth, db, ensureInitialized } from './firebaseAdmin.ts';
 
 export async function createEmployeeAccount(adminUid: string, employeeData: any) {
+  await ensureInitialized();
   if (!auth || !db) throw new Error('Firebase Admin not initialized');
 
   // 1. Verify requester is an admin

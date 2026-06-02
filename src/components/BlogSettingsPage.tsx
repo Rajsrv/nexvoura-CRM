@@ -17,7 +17,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { blogService, Blog, BlogStyling } from '../services/blogService';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { hasPermission } from '../lib/permissions';
 import { Shield } from 'lucide-react';

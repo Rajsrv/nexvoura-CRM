@@ -11,8 +11,22 @@ export const conductIntelligenceSearch = async (query: string): Promise<Intellig
     });
 
     if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.error || "Search failed");
+      const contentType = response.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || `Search failed with status ${response.status}`);
+      } else {
+        const text = await response.text();
+        console.error("Non-JSON error response:", text.slice(0, 200));
+        throw new Error(`Server returned non-JSON response (Status ${response.status}). The server might be down or restarting.`);
+      }
+    }
+
+    const contentType = response.headers.get("content-type");
+    if (!contentType || !contentType.includes("application/json")) {
+      const text = await response.text();
+      console.error("Unexpected content type:", contentType, text.slice(0, 200));
+      throw new Error("Server returned an invalid response format. Please try again in a moment.");
     }
 
     const data = await response.json();

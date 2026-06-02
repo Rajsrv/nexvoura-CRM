@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { saasService } from '../services/saasService';
 import { SaasPlan, Subscription, SaasPayment, DiscountCode, SystemSettings } from '../types';
 import NexvouraLoader from './NexvouraLoader';

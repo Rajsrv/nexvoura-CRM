@@ -4,7 +4,8 @@ import {
   collection, query, where, onSnapshot, addDoc, doc, updateDoc, deleteDoc, serverTimestamp 
 } from 'firebase/firestore';
 import { 
-  UserProfile, Company, Shift, Holiday, EmployeeDocument, ExitRecord, NotificationType
+  UserProfile, Company, Shift, Holiday, EmployeeDocument, ExitRecord, NotificationType,
+  UserRole, Department
 } from '../types';
 import { useNotifications } from '../contexts/NotificationContext';
 import { 
@@ -12,7 +13,7 @@ import {
   Trash2, Download, Search, Filter, Shield, Briefcase, ChevronRight, 
   Moon, Sun, Globe, Smartphone, User, FilePlus, ExternalLink, HardDrive,
   MapPin, UserCheck, Star, ThumbsUp, TrendingUp as TrendingUpIcon, Award,
-  Check, Bell, DollarSign, X
+  Check, Bell, DollarSign, X, UserPlus, Mail, Share2, Copy, Trash
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { requestService, SystemRequest } from '../services/requestService';
@@ -20,7 +21,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO, addMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, isToday } from 'date-fns';
 import { logActivity } from '../services/activityService';
 
-type HRTab = 'shifts' | 'holidays' | 'documents' | 'exits' | 'attendance' | 'leave' | 'performance' | 'comms' | 'service';
+type HRTab = 'shifts' | 'holidays' | 'documents' | 'exits' | 'attendance' | 'leave' | 'performance' | 'comms' | 'service' | 'onboarding';
 
 export default function HRManagementPage({ user, company }: { user: UserProfile, company: Company | null }) {
   const [activeTab, setActiveTab] = useState<HRTab>('shifts');
@@ -115,6 +116,7 @@ export default function HRManagementPage({ user, company }: { user: UserProfile,
         <div className="bg-white dark:bg-dark-surface p-1.5 rounded-2xl border border-slate-200 dark:border-dark-border flex shadow-sm overflow-x-auto custom-scrollbar no-scrollbar transition-colors">
           {[
             { id: 'attendance', label: 'Attendance', icon: UserCheck },
+            { id: 'onboarding', label: 'Onboarding', icon: UserPlus, privileged: true },
             { id: 'service', label: 'Portal', icon: HardDrive },
             { id: 'leave', label: 'Leaves', icon: AlertCircle },
             { id: 'shifts', label: 'Shifts', icon: Clock },
@@ -150,6 +152,7 @@ export default function HRManagementPage({ user, company }: { user: UserProfile,
           transition={{ duration: 0.3 }}
         >
           {activeTab === 'attendance' && <AttendanceTab attendance={attendance} user={user} companyId={user.companyId} isAdmin={isAdmin} team={team} />}
+          {activeTab === 'onboarding' && <OnboardingTab team={team} company={company} user={user} />}
           {activeTab === 'leave' && <LeaveTab requests={leaveRequests} user={user} companyId={user.companyId} isAdmin={isAdmin} team={team} />}
           {activeTab === 'shifts' && <ShiftTab shifts={shifts} companyId={user.companyId} isAdmin={isAdmin} />}
           {activeTab === 'holidays' && <HolidayTab holidays={holidays} companyId={user.companyId} isAdmin={isAdmin} />}
@@ -159,6 +162,394 @@ export default function HRManagementPage({ user, company }: { user: UserProfile,
           {activeTab === 'documents' && <DocumentTab documents={documents} team={team} companyId={user.companyId} isAdmin={isAdmin} />}
           {activeTab === 'exits' && <ExitTab exits={exits} team={team} companyId={user.companyId} isAdmin={isAdmin} />}
         </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function OnboardingTab({ team, company, user }: { team: UserProfile[], company: Company | null, user: UserProfile }) {
+  const [activeSubTab, setActiveSubTab] = useState<'invite' | 'manual' | 'pending'>('invite');
+  const [loading, setLoading] = useState(false);
+  const [invites, setInvites] = useState<any[]>([]);
+  
+  // Manual Entry State
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    role: 'sales' as UserRole,
+    department: 'Sales' as Department,
+    joiningDate: format(new Date(), 'yyyy-MM-dd'),
+    salary: 0
+  });
+
+  // Invitation State
+  const [inviteData, setInviteData] = useState({
+    email: '',
+    role: 'sales' as UserRole
+  });
+
+  useEffect(() => {
+    if (!user.companyId) return;
+    const q = query(collection(db, 'invites'), where('companyId', '==', user.companyId), where('status', '==', 'pending'));
+    const unsub = onSnapshot(q, (snap) => {
+      setInvites(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => unsub();
+  }, [user.companyId]);
+
+  const generateMemberId = () => {
+    const prefix = company?.name?.substring(0, 3).toUpperCase() || 'EMP';
+    const totalCount = team.length + 1;
+    return `${prefix}-${String(totalCount).padStart(4, '0')}`;
+  };
+
+  const handleManualOnboard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.name || !formData.email) return toast.error('Full tactical brief required');
+    setLoading(true);
+    try {
+      const memberId = generateMemberId();
+      const newEmployeeUid = `emp_${Date.now()}`; // Temporary placeholder UID for manual entry if they don't have a real auth account yet
+      
+      await addDoc(collection(db, 'users'), {
+        uid: newEmployeeUid,
+        memberId,
+        name: formData.name,
+        email: formData.email,
+        companyId: user.companyId,
+        role: formData.role,
+        department: formData.department,
+        joiningDate: formData.joiningDate,
+        salary: formData.salary,
+        status: 'Active',
+        createdAt: new Date().toISOString()
+      });
+
+      toast.success(`Personnel synchronized: ${memberId}`);
+      setFormData({
+        name: '',
+        email: '',
+        role: 'sales',
+        department: 'Sales',
+        joiningDate: format(new Date(), 'yyyy-MM-dd'),
+        salary: 0
+      });
+      logActivity(user, 'EMPLOYEE_EDIT', `Manually onboarded ${formData.name} as ${memberId}`);
+    } catch (err) {
+      toast.error('System synchronization failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteData.email) return toast.error('Identity identifier (email) required');
+    setLoading(true);
+    try {
+      const token = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      await addDoc(collection(db, 'invites'), {
+        companyId: user.companyId,
+        email: inviteData.email,
+        role: inviteData.role,
+        token,
+        status: 'pending',
+        expiresAt: addMonths(new Date(), 1).toISOString(),
+        createdAt: new Date().toISOString()
+      });
+
+      toast.success(`Invitation transmitted to ${inviteData.email}`);
+      setInviteData({ email: '', role: 'sales' });
+      logActivity(user, 'SETTINGS_CHANGE', `Sent invitation to ${inviteData.email}`);
+    } catch (err) {
+      toast.error('Transmission failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteInvite = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'invites', id));
+      toast.success('Invitation revoked from system memory');
+    } catch (err) {
+      toast.error('Revocation failed');
+    }
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-12">
+      <div className="flex flex-col md:flex-row justify-between items-center gap-8">
+        <div className="flex items-center space-x-6">
+          <div className="w-16 h-16 bg-blue-600 rounded-3xl flex items-center justify-center text-white shadow-2xl shadow-blue-500/20">
+            <UserPlus size={28} />
+          </div>
+          <div>
+            <h3 className="text-4xl font-black italic tracking-tighter text-slate-950 dark:text-white uppercase">Personnel Induction</h3>
+            <p className="text-slate-400 dark:text-dark-text-muted text-[10px] font-black uppercase tracking-[0.3em] mt-1 italic">Scaling the Taskforce Infrastructure</p>
+          </div>
+        </div>
+
+        <div className="flex bg-slate-100 dark:bg-dark-surface p-1.5 rounded-2xl border border-slate-200 dark:border-dark-border transition-colors">
+          {[
+            { id: 'invite', label: 'Invite Operative', icon: Mail },
+            { id: 'manual', label: 'Manual Entry', icon: Plus },
+            { id: 'pending', label: 'Pending Comms', icon: Clock },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveSubTab(tab.id as any)}
+              className={`flex items-center space-x-2 px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                activeSubTab === tab.id 
+                  ? 'bg-slate-950 dark:bg-indigo-600 text-white shadow-lg' 
+                  : 'text-slate-500 hover:text-slate-700 dark:text-dark-text-muted dark:hover:text-white hover:bg-white/50 dark:hover:bg-dark-bg'
+              }`}
+            >
+              <tab.icon size={13} />
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <AnimatePresence mode="wait">
+        {activeSubTab === 'invite' && (
+          <motion.div
+            key="invite"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center"
+          >
+            <div className="space-y-8">
+              <div className="space-y-2">
+                <h4 className="text-5xl font-black italic tracking-tighter text-slate-950 dark:text-white uppercase leading-none">Global <br/><span className="text-blue-600">Recruitment</span></h4>
+                <p className="text-slate-400 dark:text-dark-text-muted text-xs font-medium italic leading-relaxed">
+                  Broadcast secure induction tokens to future operatives. Once accepted, they will be integrated into the system phalanx with pre-configured access privileges.
+                </p>
+              </div>
+
+              <div className="p-8 bg-blue-50 dark:bg-indigo-500/10 rounded-[32px] border border-blue-100 dark:border-indigo-500/20 flex items-start space-x-4">
+                <Shield size={24} className="text-blue-600 shrink-0 mt-1" />
+                <p className="text-[10px] font-bold text-blue-700 dark:text-indigo-400 uppercase tracking-widest leading-loose">
+                  Invitation tokens expire in 30 days. Operatives must use the same identity (email) as specified in this operational brief for verification.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSendInvite} className="bg-white dark:bg-dark-surface p-10 rounded-[48px] border border-slate-200 dark:border-dark-border shadow-2xl space-y-6 transition-colors">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Email Identity</label>
+                <div className="relative">
+                  <Mail className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
+                  <input 
+                    type="email" 
+                    value={inviteData.email}
+                    onChange={e => setInviteData({...inviteData, email: e.target.value})}
+                    placeholder="operative@nexus.com"
+                    required
+                    className="w-full pl-14 pr-6 py-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-black text-sm outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Tactical Role</label>
+                <select 
+                  value={inviteData.role}
+                  onChange={e => setInviteData({...inviteData, role: e.target.value as UserRole})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-black text-xs uppercase outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                >
+                  <option value="sales">Sales Operative</option>
+                  <option value="team_lead">Team Lead</option>
+                  <option value="manager">Tactical Manager</option>
+                  <option value="admin">System Admin</option>
+                </select>
+              </div>
+
+              <button 
+                type="submit" 
+                disabled={loading}
+                className="w-full bg-slate-950 dark:bg-indigo-600 text-white p-6 rounded-[32px] font-black italic text-lg tracking-[0.2em] shadow-xl hover:bg-black active:scale-[0.98] transition-all disabled:opacity-50"
+              >
+                {loading ? 'TRANSMITTING...' : 'SEND INVITATION'}
+              </button>
+            </form>
+          </motion.div>
+        )}
+
+        {activeSubTab === 'manual' && (
+          <motion.div
+            key="manual"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="bg-white dark:bg-dark-surface p-12 rounded-[56px] border border-slate-200 dark:border-dark-border shadow-2xl transition-colors"
+          >
+            <div className="mb-12 flex justify-between items-end">
+              <div>
+                <h4 className="text-3xl font-black italic tracking-tighter text-slate-950 dark:text-white uppercase leading-none">Manual <span className="text-blue-600">Onboarding</span></h4>
+                <p className="text-slate-400 dark:text-dark-text-muted text-[10px] font-black uppercase tracking-[0.3em] mt-2 italic">Direct Personnel Injection Protocol</p>
+              </div>
+              <div className="bg-slate-50 dark:bg-dark-bg px-6 py-3 rounded-2xl border border-slate-100 dark:border-dark-border">
+                <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest mr-3">Assigned ID:</span>
+                <span className="text-sm font-black text-blue-600 italic tracking-tighter">{generateMemberId()}</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleManualOnboard} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Full Legal Name</label>
+                <input 
+                  type="text" 
+                  value={formData.name}
+                  onChange={e => setFormData({...formData, name: e.target.value})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-bold text-sm outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                  placeholder="John Operative"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Primary Email</label>
+                <input 
+                  type="email" 
+                  value={formData.email}
+                  onChange={e => setFormData({...formData, email: e.target.value})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-bold text-sm outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                  placeholder="john@nexus.com"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Induction Date</label>
+                <input 
+                  type="date" 
+                  value={formData.joiningDate}
+                  onChange={e => setFormData({...formData, joiningDate: e.target.value})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-bold text-sm outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white font-mono"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">System Role</label>
+                <select 
+                  value={formData.role}
+                  onChange={e => setFormData({...formData, role: e.target.value as UserRole})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-black text-xs uppercase outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                >
+                  <option value="sales">Sales Operative</option>
+                  <option value="team_lead">Team Lead</option>
+                  <option value="manager">Tactical Manager</option>
+                  <option value="admin">System Admin</option>
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Assigned Department</label>
+                <select 
+                  value={formData.department}
+                  onChange={e => setFormData({...formData, department: e.target.value as Department})}
+                  className="w-full p-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-black text-xs uppercase outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                >
+                  <option value="Sales">Strike Force (Sales)</option>
+                  <option value="Dev">Engineering (Dev)</option>
+                  <option value="Support">Logistics (Support)</option>
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 px-1">Base Compensation</label>
+                <div className="relative">
+                  <DollarSign className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
+                  <input 
+                    type="number" 
+                    value={formData.salary}
+                    onChange={e => setFormData({...formData, salary: parseFloat(e.target.value)})}
+                    className="w-full pl-14 pr-6 py-5 bg-slate-100/50 dark:bg-dark-bg rounded-3xl border border-slate-200 dark:border-dark-border font-bold text-sm outline-none focus:ring-4 focus:ring-blue-100 dark:focus:ring-indigo-500/20 transition-all text-slate-900 dark:text-white"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+
+              <div className="md:col-span-2 lg:col-span-3 pt-6">
+                <button 
+                  type="submit" 
+                  disabled={loading}
+                  className="w-full lg:w-max bg-blue-600 text-white px-12 py-6 rounded-[32px] font-black italic text-lg tracking-[0.2em] shadow-xl shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-50"
+                >
+                  {loading ? 'SYNCHRONIZING...' : 'AUTHORIZE ONBOARDING'}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        )}
+
+        {activeSubTab === 'pending' && (
+          <motion.div
+            key="pending"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="space-y-8"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {invites.map((invite) => (
+                <div key={invite.id} className="bg-white dark:bg-dark-surface p-8 rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm group hover:border-indigo-200 dark:hover:border-indigo-500/50 transition-all transition-colors overflow-hidden relative">
+                  <div className="absolute top-0 right-0 p-6 opacity-5 rotate-12 group-hover:rotate-0 transition-transform text-slate-900 dark:text-white">
+                    <Share2 size={64} />
+                  </div>
+                  
+                  <div className="flex justify-between items-start mb-6 relative z-10">
+                    <div className="w-12 h-12 bg-indigo-50 dark:bg-indigo-500/10 rounded-2xl flex items-center justify-center text-indigo-600 shadow-inner">
+                      <Mail size={24} />
+                    </div>
+                    <button 
+                      onClick={() => deleteInvite(invite.id)}
+                      className="p-3 text-slate-300 hover:text-rose-500 transition-colors"
+                    >
+                      <Trash size={18} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 relative z-10">
+                    <h5 className="text-sm font-black text-slate-900 dark:text-white uppercase truncate">{invite.email}</h5>
+                    <div className="flex items-center space-x-2">
+                      <span className="px-3 py-1 bg-slate-100 dark:bg-dark-bg text-[9px] font-black text-slate-500 dark:text-dark-text-muted uppercase tracking-widest rounded-full">{invite.role}</span>
+                      <span className="text-[9px] font-black text-amber-500 dark:text-amber-400 uppercase tracking-widest">Awaiting Acceptance</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-8 pt-6 border-t border-slate-50 dark:border-dark-border flex items-center justify-between relative z-10">
+                    <div className="space-y-1">
+                      <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest">Link Token</p>
+                      <p className="text-[10px] font-mono text-slate-500 dark:text-slate-400">{invite.token.substring(0, 12)}...</p>
+                    </div>
+                    <button 
+                      onClick={() => {
+                        navigator.clipboard.writeText(`${window.location.origin}/signup?companyId=${invite.companyId}&token=${invite.token}`);
+                        toast.success('Onboarding link duplicated to clipboard');
+                      }}
+                      className="p-3 bg-slate-100 dark:bg-dark-bg hover:bg-blue-600 hover:text-white rounded-xl transition-all shadow-sm"
+                    >
+                      <Copy size={14} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {invites.length === 0 && (
+                <div className="col-span-full py-32 text-center bg-slate-50/50 dark:bg-dark-bg/50 border-2 border-dashed border-slate-200 dark:border-dark-border rounded-[48px] transition-colors">
+                  <div className="w-16 h-16 bg-slate-100 dark:bg-dark-bg rounded-3xl flex items-center justify-center text-slate-300 mx-auto mb-6">
+                    <Clock size={32} />
+                  </div>
+                  <p className="text-sm font-black text-slate-400 uppercase tracking-[0.3em] italic leading-loose">No pending tactical invites</p>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );

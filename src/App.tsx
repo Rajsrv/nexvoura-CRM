@@ -100,15 +100,7 @@ import { NotificationProvider, useNotifications } from './contexts/NotificationC
 import { useTheme } from './contexts/ThemeContext';
 import { PresenceProvider } from './contexts/PresenceContext';
 
-// Auth Context
-interface AuthContextType {
-  user: UserProfile | null;
-  company: Company | null;
-}
-
-const AuthContext = React.createContext<AuthContextType>({ user: null, company: null });
-
-export const useAuth = () => React.useContext(AuthContext);
+import { AuthContext, useAuth } from './contexts/AuthContext';
 
 // Helper to generate member ID
 const generateMemberId = (companyName: string = 'NEX') => {
@@ -441,7 +433,7 @@ const NotificationCenter = ({ user }: { user: UserProfile }) => {
 };
 
 const Header = ({ user, company, onToggleSidebar }: { user: UserProfile; company: Company | null; onToggleSidebar: () => void }) => (
-  <header className="h-20 md:h-24 flex items-center justify-between px-4 sm:px-6 md:px-10 lg:px-12 glass-header sticky top-0 z-40 transition-all">
+  <header className="h-20 md:h-24 flex items-center justify-between px-3 sm:px-6 md:px-8 glass-header sticky top-0 z-40 transition-all">
     <div className="flex items-center space-x-6">
       <button 
         onClick={onToggleSidebar}
@@ -467,11 +459,11 @@ const Header = ({ user, company, onToggleSidebar }: { user: UserProfile; company
     </div>
     
     <div className="flex items-center space-x-4 sm:space-x-8">
-      <div className="hidden lg:flex items-center bg-slate-100/50 dark:bg-dark-bg/50 border border-slate-200/60 dark:border-dark-border rounded-2xl px-4 py-2 hover:bg-white dark:hover:bg-dark-bg hover:shadow-xl hover:shadow-slate-200/20 focus-within:bg-white dark:focus-within:bg-dark-bg focus-within:shadow-xl focus-within:shadow-indigo-100 dark:focus-within:shadow-none focus-within:border-indigo-200 transition-all group">
-        <Search size={16} className="text-slate-400 mr-3 group-focus-within:text-indigo-600 transition-colors" />
+      <div className="flex items-center bg-slate-100/50 dark:bg-dark-bg/50 border border-slate-200/60 dark:border-dark-border rounded-2xl px-3 sm:px-4 py-2 hover:bg-white dark:hover:bg-dark-bg hover:shadow-xl hover:shadow-slate-200/20 focus-within:bg-white dark:focus-within:bg-dark-bg focus-within:shadow-xl focus-within:shadow-indigo-100 dark:focus-within:shadow-none focus-within:border-indigo-200 transition-all group max-w-[140px] sm:max-w-none">
+        <Search size={16} className="text-slate-400 mr-2 sm:mr-3 group-focus-within:text-indigo-600 transition-colors shrink-0" />
         <input 
           type="text" 
-          placeholder="Search transmissions..." 
+          placeholder="Search..." 
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               analyticsService.trackEvent({
@@ -483,12 +475,12 @@ const Header = ({ user, company, onToggleSidebar }: { user: UserProfile; company
               });
             }
           }}
-          className="bg-transparent border-none outline-none text-xs w-64 lg:w-80 font-semibold text-slate-900 dark:text-white placeholder:text-slate-400" 
+          className="bg-transparent border-none outline-none text-[10px] sm:text-xs w-full sm:w-64 lg:w-80 font-semibold text-slate-900 dark:text-white placeholder:text-slate-400" 
         />
-        <div className="text-[10px] font-black text-slate-300 ml-2 bg-slate-100 dark:bg-dark-surface px-1.5 py-0.5 rounded border border-slate-200 dark:border-dark-border">⌘K</div>
+        <div className="hidden lg:block text-[10px] font-black text-slate-300 ml-2 bg-slate-100 dark:bg-dark-surface px-1.5 py-0.5 rounded border border-slate-200 dark:border-dark-border">⌘K</div>
       </div>
 
-      <div className="flex items-center space-x-4">
+      <div className="flex items-center space-x-3 sm:space-x-4">
         <NotificationCenter user={user} />
         <div className="w-px h-6 bg-slate-200/60 dark:bg-dark-border hidden sm:block" />
         
@@ -663,36 +655,34 @@ const Dashboard = ({ user, company }: { user: UserProfile, company: Company | nu
         </div>
       </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
-        {[
-          { label: 'Total Employees', value: employeeStats.total, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-500/10', icon: Users, sub: `${employeeStats.active} Active`, privileged: true },
-          { label: 'Salary Expense', value: `${company?.currency || '$'}${employeeStats.salaryExpense.toLocaleString()}`, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10', icon: Wallet, sub: 'Monthly projected', privileged: true },
-          { label: 'New Joins', value: employeeStats.newJoins, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-500/10', icon: Building2, sub: 'This month', privileged: true },
-          { label: 'Pending Approvals', value: pendingApprovals, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-500/10', icon: Shield, sub: 'Requires action', privileged: true },
-          { label: 'Leads Pipeline', value: stats.total, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10', icon: MessageSquare, sub: 'All stages', privileged: false },
-        ].filter(s => !s.privileged || (user.role === 'admin' || user.role === 'manager')).map((stat) => (
-          <div key={stat.label} className="saas-card p-6 flex flex-col justify-between min-h-[180px] hover:shadow-xl hover:shadow-slate-200/50 transition-all">
-            <div className="flex items-center justify-between mb-4">
-              <div className={`w-12 h-12 rounded-2xl ${stat.bg} ${stat.color} flex items-center justify-center shadow-sm`}>
-                <stat.icon size={24} />
-              </div>
-              <span className="text-[10px] font-black text-slate-500 dark:text-slate-500 uppercase tracking-widest leading-none">Intelligence</span>
+    <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-6">
+      {[
+        { label: 'Total Employees', value: employeeStats.total, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-500/10', icon: Users, sub: `${employeeStats.active} Active`, privileged: true },
+        { label: 'Salary Expense', value: `${company?.currency || '$'}${employeeStats.salaryExpense.toLocaleString()}`, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10', icon: Wallet, sub: 'Monthly projected', privileged: true },
+        { label: 'New Joins', value: employeeStats.newJoins, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-500/10', icon: Building2, sub: 'This month', privileged: true },
+        { label: 'Approvals', value: pendingApprovals, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-500/10', icon: Shield, sub: 'Action required', privileged: true },
+        { label: 'Pipeline', value: stats.total, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-500/10', icon: MessageSquare, sub: 'All stages', privileged: false },
+      ].filter(s => !s.privileged || (user.role === 'admin' || user.role === 'manager')).map((stat) => (
+        <div key={stat.label} className="saas-card p-4 sm:p-6 flex flex-col justify-between min-h-[140px] sm:min-h-[180px] hover:shadow-xl hover:shadow-slate-200/50 transition-all col-span-1">
+          <div className="flex items-center justify-between mb-3 sm:mb-4">
+            <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl ${stat.bg} ${stat.color} flex items-center justify-center shadow-sm`}>
+              <stat.icon size={20} className="sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <p className="text-[10px] font-black text-slate-500 dark:text-slate-500 uppercase tracking-[0.2em]">{stat.label}</p>
-              <h3 className="text-3xl font-black text-slate-900 dark:text-white mt-1 tracking-tight">{stat.value}</h3>
-              <div className="flex items-center mt-3 space-x-2">
-                <div className="flex -space-x-1">
-                  <div className="w-1.5 h-1.5 rounded-full bg-brand-primary animate-pulse" />
-                </div>
-                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
-                  {stat.sub}
-                </p>
-              </div>
+            <span className="hidden sm:inline text-[9px] font-black text-slate-500 uppercase tracking-widest leading-none">Intelligence</span>
+          </div>
+          <div>
+            <p className="text-[8px] sm:text-[10px] font-black text-slate-500 dark:text-slate-500 uppercase tracking-[0.2em]">{stat.label}</p>
+            <h3 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1 tracking-tight truncate">{stat.value}</h3>
+            <div className="flex items-center mt-2 sm:mt-3 space-x-2">
+              <div className="w-1.5 h-1.5 rounded-full bg-brand-primary animate-pulse" />
+              <p className="text-[8px] sm:text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider truncate">
+                {stat.sub}
+              </p>
             </div>
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
+    </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {(user.role === 'admin' || user.role === 'manager') && (
@@ -1970,10 +1960,10 @@ const AuthenticatedLayout = ({ user, originalUser, onStopImpersonation }: { user
 
           <Sidebar user={user} company={company} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
           
-          <div className="lg:pl-80 flex flex-col min-h-screen relative">
+          <div className="lg:pl-80 flex flex-col min-h-screen relative overflow-x-hidden">
             <Header user={user} company={company} onToggleSidebar={() => setIsSidebarOpen(true)} />
             
-            <main className="flex-1 p-4 sm:p-6 md:p-8 lg:p-10 xl:p-12 transition-all relative">
+            <main className="flex-1 p-3 sm:p-6 md:p-8 transition-all relative">
               <Routes>
                 <Route path="/" element={<Dashboard user={user} company={company} />} />
                 <Route path="/chat" element={<ChatPage />} />

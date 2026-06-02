@@ -16,7 +16,7 @@ import {
   Plus
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { requestService, SystemRequest, RequestType } from '../services/requestService';
 import { doc, updateDoc, query, collection, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';

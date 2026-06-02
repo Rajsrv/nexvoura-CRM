@@ -29,7 +29,7 @@ import { saasService } from '../services/saasService';
 import NexvouraLoader from './NexvouraLoader';
 import { Company, SaasPlan, Subscription, SaasPayment, DiscountCode, UserProfile, SystemSettings } from '../types';
 import { format } from 'date-fns';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { analyticsService, EventCategory } from '../services/analyticsService';
 

@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import nodemailer from 'nodemailer';
-import { db } from './firebaseAdmin.ts';
+import { ensureInitialized, db } from './firebaseAdmin.ts';
 import { format, parseISO } from 'date-fns';
 import type { PayrollRecord } from '../src/types.ts';
 
@@ -16,32 +16,23 @@ const transporter = nodemailer.createTransport({
 });
 
 export function startNotificationCron() {
-  if (!db) {
-    console.warn('⚠️ Firebase not initialized. Notification cron will not run.');
-    return;
-  }
   console.log('🚀 Starting Task Notification Cron Job...');
   
   // Run every minute for more precision
   cron.schedule('* * * * *', async () => {
-    if (!db) {
-      console.warn('⚠️ Cron skipped: db is not defined');
-      return;
-    }
-    
     try {
-      console.log('⏰ Checking for tasks due soon...');
+      // Ensure we are initialized before each run to handle delayed setup
+      await ensureInitialized();
       
-      // Wait a bit if we're in the middle of a fallback? 
-      // Actually let's just try to get companies and catch specific NOT_FOUND
+      console.log(`⏰ Checking for tasks due soon | DB: ${process.env.FIRESTORE_DATABASE || 'unknown'} | ${new Date().toISOString()}`);
+      
       let companiesSnap;
       try {
         companiesSnap = await db.collection('companies').get();
+        console.log(`📡 Scan: Found ${companiesSnap.size} companies to process`);
       } catch (e: any) {
-        if (e.code === 5 || e.message?.includes('NOT_FOUND')) {
-          console.warn('⚠️ Database not found in cron job, it might still be initializing or using wrong ID. Skipping this run.');
-          return;
-        }
+        console.error('❌ Error fetching companies in cron:', e.message);
+        if (e.stack) console.error(e.stack);
         throw e;
       }
       
@@ -151,6 +142,7 @@ async function sendEmail(to: string, taskTitle: string, dueDate: string) {
 }
 
 export async function sendPayslipEmail(to: string, employeeName: string, month: string, details: PayrollRecord, currency: string) {
+  await ensureInitialized();
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.warn('⚠️ SMTP credentials missing. Skipping email send.');
     return;

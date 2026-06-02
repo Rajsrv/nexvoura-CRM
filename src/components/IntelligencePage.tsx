@@ -140,85 +140,87 @@ export default function IntelligencePage({ user, company }: { user: UserProfile;
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-10 pb-20 animate-in fade-in duration-700">
+    <div className="max-w-7xl mx-auto px-0 sm:px-4 lg:px-8 space-y-6 sm:space-y-10 pb-20 animate-in fade-in duration-700">
       {/* Header Section */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 sm:gap-8">
+      <div className="px-4 sm:px-0 flex flex-col lg:flex-row lg:items-end justify-between gap-6 sm:gap-8">
         <div className="space-y-3">
           <div className="flex items-center space-x-3">
-             <div className="flex-shrink-0 p-2 sm:p-3 bg-indigo-600 rounded-2xl text-white shadow-xl shadow-indigo-500/20 dark:shadow-none">
+             <div className="flex-shrink-0 p-2 sm:p-3 bg-indigo-600 rounded-xl sm:rounded-2xl text-white shadow-xl shadow-indigo-500/20 dark:shadow-none">
               <Sparkles size={20} className="sm:w-6 sm:h-6 animate-pulse" />
             </div>
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-5xl xl:text-6xl font-black font-display italic tracking-tighter text-slate-950 dark:text-white leading-none">
-              Intelligence Hub
+            <h1 className="text-2xl sm:text-4xl md:text-5xl font-black font-tech italic tracking-tighter text-slate-950 dark:text-white leading-none">
+              Intelligence <span className="text-indigo-600 dark:text-indigo-400">Hub</span>
             </h1>
           </div>
-          <p className="text-slate-500 dark:text-dark-text-muted font-medium flex items-center space-x-2 text-xs sm:text-sm md:text-base">
-            <Globe size={16} className="text-brand-primary flex-shrink-0" />
+          <p className="text-slate-500 dark:text-dark-text-muted font-medium flex items-center space-x-2 text-[10px] sm:text-xs md:text-sm">
+            <Globe size={14} className="text-brand-primary flex-shrink-0" />
             <span>Market-shifting signals and internal directives.</span>
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-3 sm:gap-4 w-full lg:w-auto">
-          <form onSubmit={handleSearch} className="relative w-full lg:w-80 sm:col-span-2 lg:col-span-1">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+        <div className="flex flex-col sm:grid sm:grid-cols-2 lg:flex lg:flex-row items-center gap-2 sm:gap-3 w-full lg:w-auto">
+          <form onSubmit={handleSearch} className="relative w-full lg:w-80 sm:col-span-2">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input 
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search global intelligence..."
-              className="w-full pl-12 pr-4 py-3.5 sm:py-4 bg-white dark:bg-dark-surface border border-slate-200 dark:border-dark-border text-slate-900 dark:text-white rounded-[20px] sm:rounded-[24px] font-bold focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all shadow-sm text-sm"
+              className="w-full pl-11 pr-4 py-2.5 sm:py-3 bg-white dark:bg-dark-surface border border-slate-200 dark:border-dark-border text-slate-900 dark:text-white rounded-xl sm:rounded-2xl font-bold focus:ring-4 focus:ring-indigo-500/10 outline-none transition-all shadow-sm text-[11px] sm:text-sm"
             />
             {isSearching && (
               <div className="absolute right-6 top-1/2 -translate-y-1/2">
-                <div className="w-5 h-5 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin" />
+                <div className="w-4 h-4 border-2 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin" />
               </div>
             )}
           </form>
 
           <button 
             onClick={() => setShowInterestModal(true)}
-            className="w-full lg:w-auto px-6 py-3.5 sm:py-4 bg-white dark:bg-dark-surface border border-slate-200 dark:border-dark-border text-slate-900 dark:text-white rounded-[20px] sm:rounded-[24px] font-black text-[10px] sm:text-xs uppercase tracking-widest flex items-center justify-center space-x-2 hover:shadow-xl hover:shadow-slate-200 transition-all active:scale-95 shadow-sm"
+            className="w-full lg:w-auto px-4 py-2.5 sm:py-3 bg-white dark:bg-dark-surface border border-slate-200 dark:border-dark-border text-slate-900 dark:text-white rounded-xl sm:rounded-2xl font-black text-[8px] sm:text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:shadow-xl hover:shadow-slate-200 transition-all active:scale-95 shadow-sm"
           >
-            <Filter size={18} className="text-brand-primary" />
-            <span>Personalize Feed</span>
+            <Filter size={14} className="text-brand-primary" />
+            <span>Personalize</span>
           </button>
           
           {isAdmin && (
             <button 
               onClick={() => setShowAddModal(true)}
-              className="w-full lg:w-auto px-6 py-3.5 sm:py-4 bg-slate-950 dark:bg-indigo-600 text-white rounded-[20px] sm:rounded-[24px] font-black text-[10px] sm:text-xs uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-slate-900 dark:hover:bg-indigo-700 transition-all shadow-xl shadow-slate-200 dark:shadow-none active:scale-95"
+              className="w-full lg:w-auto px-4 py-2.5 sm:py-3 bg-slate-950 dark:bg-indigo-600 text-white rounded-xl sm:rounded-2xl font-black text-[8px] sm:text-[10px] uppercase tracking-widest flex items-center justify-center space-x-2 hover:bg-slate-900 dark:hover:bg-indigo-700 transition-all shadow-xl shadow-slate-200 dark:shadow-none active:scale-95"
             >
-              <Plus size={18} />
-              <span>Broadcast News</span>
+              <Plus size={14} />
+              <span>Broadcast</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center p-1.5 bg-slate-100/50 dark:bg-dark-bg/50 rounded-[28px] border border-slate-200/50 dark:border-dark-border w-full sm:w-fit overflow-x-auto no-scrollbar">
-        <button
-          onClick={() => setActiveTab('internal')}
-          className={`flex-1 sm:flex-none px-6 sm:px-10 py-4 rounded-2xl font-black text-[10px] sm:text-xs uppercase tracking-widest flex items-center justify-center space-x-2 transition-all whitespace-nowrap ${
-            activeTab === 'internal' ? 'bg-white dark:bg-dark-surface text-brand-primary shadow-xl shadow-indigo-500/10 dark:shadow-none' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-          }`}
-        >
-          <Rss size={16} />
-          <span>Internal Directives</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('global')}
-          className={`flex-1 sm:flex-none px-6 sm:px-10 py-4 rounded-2xl font-black text-[10px] sm:text-xs uppercase tracking-widest flex items-center justify-center space-x-2 transition-all whitespace-nowrap ${
-            activeTab === 'global' ? 'bg-white dark:bg-dark-surface text-brand-primary shadow-xl shadow-indigo-500/10 dark:shadow-none' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
-          }`}
-        >
-          <Globe size={16} />
-          <span>Global Signals</span>
-        </button>
+      <div className="px-4 sm:px-0">
+        <div className="flex items-center p-1 bg-slate-100/50 dark:bg-dark-bg/50 rounded-2xl border border-slate-200/50 dark:border-dark-border w-full sm:w-fit overflow-x-auto no-scrollbar">
+          <button
+            onClick={() => setActiveTab('internal')}
+            className={`flex-1 sm:flex-none px-4 sm:px-8 py-2.5 sm:py-3.5 rounded-xl font-black text-[8px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-widest flex items-center justify-center space-x-2 transition-all whitespace-nowrap ${
+              activeTab === 'internal' ? 'bg-white dark:bg-dark-surface text-brand-primary shadow-xl shadow-indigo-500/10 dark:shadow-none' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+            }`}
+          >
+            <Rss size={14} className="sm:w-4 sm:h-4" />
+            <span>Internal</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('global')}
+            className={`flex-1 sm:flex-none px-4 sm:px-8 py-2.5 sm:py-3.5 rounded-xl font-black text-[8px] sm:text-[10px] uppercase tracking-[0.1em] sm:tracking-widest flex items-center justify-center space-x-2 transition-all whitespace-nowrap ${
+              activeTab === 'global' ? 'bg-white dark:bg-dark-surface text-brand-primary shadow-xl shadow-indigo-500/10 dark:shadow-none' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
+            }`}
+          >
+            <Globe size={14} className="sm:w-4 sm:h-4" />
+            <span>Global Signals</span>
+          </button>
+        </div>
       </div>
 
       {/* Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 px-4 sm:px-0">
         <div className="lg:col-span-8 space-y-6 sm:space-y-8">
           {loading ? (
             <div className="py-20 lg:py-40 flex flex-col items-center justify-center">

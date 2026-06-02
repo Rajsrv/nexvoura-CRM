@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { blogService, Blog, BlogPost } from '../services/blogService';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { useParams, useNavigate, Link } from 'react-router-dom';
@@ -99,7 +99,7 @@ export const BlogPostsPage = () => {
   if (!blog) return <div>Blog not found</div>;
 
   return (
-    <div className="p-8 max-w-7xl mx-auto min-h-screen pb-24 text-white">
+    <div className="p-4 sm:p-8 max-w-7xl mx-auto min-h-screen pb-24 text-white">
       {/* Back button */}
       <button 
         onClick={() => navigate('/blogs')}
@@ -110,44 +110,44 @@ export const BlogPostsPage = () => {
       </button>
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-8 sm:mb-12 gap-6">
         <div>
-          <div className="flex items-center space-x-3 mb-2">
-            <h1 className="text-4xl font-black italic uppercase tracking-tight">{blog.name}</h1>
-            <span className="px-3 py-1 bg-indigo-500/20 text-indigo-400 text-[9px] font-black uppercase tracking-widest rounded-full border border-indigo-500/20">Active Engine</span>
+          <div className="flex items-center space-x-3 mb-2 flex-wrap">
+            <h1 className="text-2xl sm:text-4xl font-black italic uppercase tracking-tight">{blog.name}</h1>
+            <span className="px-3 py-1 bg-indigo-500/20 text-indigo-400 text-[8px] sm:text-[9px] font-black uppercase tracking-widest rounded-full border border-indigo-500/20">Active Engine</span>
           </div>
-          <p className="text-slate-400 font-medium tracking-wide">Managing publication content for <span className="text-indigo-400">/blog/{blog.slug}</span></p>
+          <p className="text-slate-400 font-medium tracking-wide text-xs sm:text-sm">Managing publication content for <span className="text-indigo-400">/blog/{blog.slug}</span></p>
         </div>
         {canManage && (
           <button 
             onClick={() => navigate(`/blogs/${blogId}/posts/new`)}
-            className="px-8 py-4 bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-widest text-xs transition-all shadow-xl shadow-indigo-500/20 flex items-center space-x-3 rounded-2xl group"
+            className="w-full lg:w-auto px-6 py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white font-black uppercase tracking-widest text-[9px] sm:text-xs transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center space-x-3 rounded-xl sm:rounded-2xl group"
           >
-            <Plus size={18} />
+            <Plus size={16} />
             <span>New Entry</span>
           </button>
         )}
       </div>
 
       {/* Filters */}
-      <div className="bg-slate-900 border border-slate-800 rounded-[32px] p-6 mb-8 flex flex-col md:flex-row items-center gap-6">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl sm:rounded-[32px] p-4 sm:p-6 mb-8 flex flex-col md:flex-row items-center gap-4 sm:gap-6">
         <div className="relative flex-1 group w-full">
-          <Search size={18} className="absolute left-5 top-5 text-slate-500 group-focus-within:text-indigo-400 transition-colors" />
+          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-indigo-400 transition-colors" />
           <input 
             type="text"
             placeholder="Search entries..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 text-white rounded-2xl p-5 pl-14 outline-none focus:border-indigo-600 transition-all font-bold"
+            className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl sm:rounded-2xl py-3.5 sm:py-5 pl-12 sm:pl-14 outline-none focus:border-indigo-600 transition-all font-bold text-sm"
           />
         </div>
         
-        <div className="flex items-center gap-2 p-1 bg-slate-950 border border-slate-800 rounded-2xl w-full md:w-auto">
+        <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl sm:rounded-2xl w-full md:w-auto overflow-x-auto no-scrollbar">
           {(['all', 'published', 'draft'] as const).map(f => (
             <button
               key={f}
               onClick={() => setStatusFilter(f)}
-              className={`px-6 py-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${statusFilter === f ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}
+              className={`flex-1 md:flex-none px-4 sm:px-6 py-3 sm:py-4 rounded-lg sm:rounded-xl text-[8px] sm:text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${statusFilter === f ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-white'}`}
             >
               {f === 'all' ? 'All Signals' : f}
             </button>

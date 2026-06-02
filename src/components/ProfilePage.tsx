@@ -105,7 +105,7 @@ export default function ProfilePage({ user }: ProfilePageProps) {
   return (
     <div className="max-w-6xl mx-auto space-y-12 pb-20 animate-in fade-in duration-700">
       <div className="space-y-4">
-        <h2 className="text-4xl md:text-6xl font-black font-display italic text-slate-900 dark:text-white tracking-tighter leading-none transition-colors">
+        <h2 className="text-3xl md:text-5xl font-black font-display italic text-slate-900 dark:text-white tracking-tighter leading-none transition-colors">
           Personal Settings
         </h2>
         <p className="text-slate-500 dark:text-dark-text-muted font-medium ml-1 max-w-2xl">
@@ -116,12 +116,12 @@ export default function ProfilePage({ user }: ProfilePageProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Profile Card */}
         <div className="lg:col-span-8 space-y-8">
-          <section className="bg-white dark:bg-dark-surface p-6 sm:p-10 rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-10 relative overflow-hidden transition-colors">
+          <section className="bg-white dark:bg-dark-surface p-6 sm:p-8 rounded-[24px] sm:rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-8 sm:space-y-10 relative overflow-hidden transition-colors">
             <div className="flex items-center space-x-4">
               <div className="p-3 bg-indigo-50 dark:bg-indigo-500/10 rounded-2xl text-indigo-600">
-                <UserIcon size={24} />
+                <UserIcon size={20} className="sm:w-6 sm:h-6" />
               </div>
-              <h3 className="text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Account Identity</h3>
+              <h3 className="text-xl sm:text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Account Identity</h3>
             </div>
 
             <form onSubmit={handleUpdateProfile} className="space-y-8">
@@ -207,12 +207,12 @@ export default function ProfilePage({ user }: ProfilePageProps) {
           </section>
 
           {/* Security Section */}
-          <section className="bg-white dark:bg-dark-surface p-6 sm:p-10 rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-10 transition-colors">
+          <section className="bg-white dark:bg-dark-surface p-6 sm:p-8 rounded-[24px] sm:rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-8 sm:space-y-10 transition-colors">
             <div className="flex items-center space-x-4">
               <div className="p-3 bg-emerald-50 dark:bg-emerald-500/10 rounded-2xl text-emerald-600">
-                <Shield size={24} />
+                <Shield size={20} className="sm:w-6 sm:h-6" />
               </div>
-              <h3 className="text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Security & Privacy</h3>
+              <h3 className="text-xl sm:text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Security & Privacy</h3>
             </div>
 
             <div className="space-y-4">
@@ -254,12 +254,12 @@ export default function ProfilePage({ user }: ProfilePageProps) {
           </section>
 
           {/* Theme Settings */}
-          <section className="bg-white dark:bg-dark-surface p-6 sm:p-10 rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-10 transition-colors">
+          <section className="bg-white dark:bg-dark-surface p-6 sm:p-8 rounded-[24px] sm:rounded-[40px] border border-slate-200 dark:border-dark-border shadow-sm space-y-8 sm:space-y-10 transition-colors">
             <div className="flex items-center space-x-4">
               <div className="p-3 bg-amber-50 dark:bg-amber-500/10 rounded-2xl text-amber-600">
-                <Layout size={24} />
+                <Layout size={20} className="sm:w-6 sm:h-6" />
               </div>
-              <h3 className="text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Visual Profile</h3>
+              <h3 className="text-xl sm:text-2xl font-black font-display italic text-slate-900 dark:text-white uppercase tracking-tight">Visual Profile</h3>
             </div>
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -312,8 +312,8 @@ export default function ProfilePage({ user }: ProfilePageProps) {
 
         {/* Sidebar Info */}
         <div className="lg:col-span-4 space-y-8">
-          <div className="bg-[#0f1117] dark:bg-dark-surface p-10 rounded-[40px] text-white shadow-2xl border border-slate-800">
-            <h4 className="text-[12px] font-black text-indigo-400 uppercase tracking-[0.2em] mb-8 italic">Account Metadata</h4>
+          <div className="bg-[#0f1117] dark:bg-dark-surface p-6 sm:p-10 rounded-[24px] sm:rounded-[40px] text-white shadow-2xl border border-slate-800">
+            <h4 className="text-[10px] sm:text-[12px] font-black text-indigo-400 uppercase tracking-[0.2em] mb-6 sm:mb-8 italic">Account Metadata</h4>
             <div className="space-y-10">
               <div className="flex justify-between items-end border-b border-white/5 pb-4">
                 <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Joined</span>
@@ -333,9 +333,9 @@ export default function ProfilePage({ user }: ProfilePageProps) {
             </div>
           </div>
 
-          <div className="p-8 bg-indigo-600 rounded-[40px] text-white shadow-xl shadow-indigo-500/20 relative overflow-hidden group">
-            <div className="relative z-10 space-y-4">
-              <h4 className="text-lg font-black font-display italic uppercase tracking-tight">Nexvoura Intelligence</h4>
+          <div className="p-6 sm:p-8 bg-indigo-600 rounded-[24px] sm:rounded-[40px] text-white shadow-xl shadow-indigo-500/20 relative overflow-hidden group">
+            <div className="relative z-10 space-y-3 sm:space-y-4">
+              <h4 className="text-base sm:text-lg font-black font-display italic uppercase tracking-tight">Nexvoura Intelligence</h4>
               <p className="text-xs font-medium text-white/80 leading-relaxed">Your professional parameters are currently synchronized with the Nexvoura global directive protocols.</p>
               <div className="pt-2">
                 <div className="inline-flex items-center space-x-2 bg-white/10 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest">

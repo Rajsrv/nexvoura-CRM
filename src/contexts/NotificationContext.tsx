@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, orderBy, limit, writeBatch, serverTimestamp, getDocs } from 'firebase/firestore';
 import { db } from '../firebase';
 import { AppNotification, NotificationType } from '../types';
-import { useAuth } from '../App';
+import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
 interface NotificationContextType {

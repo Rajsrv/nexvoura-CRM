@@ -22,7 +22,7 @@ export const supportService = {
   },
 
   // Create a new support ticket
-  createTicket: async (data: { userName: string, userEmail: string, subject: string, companyId?: string }) => {
+  createTicket: async (data: { userName: string, userEmail: string, subject: string, companyId?: string, companyName?: string, attachments?: string[] }) => {
     const token = supportService.generateToken();
     const ticketRef = await addDoc(collection(db, 'supportTickets'), {
       ...data,
@@ -36,21 +36,36 @@ export const supportService = {
   },
 
   // Send a message
-  sendMessage: async (ticketId: string, content: string, sender: { id: string, name: string, role: 'user' | 'admin' }) => {
-    await addDoc(collection(db, 'supportMessages'), {
+  sendMessage: async (ticketId: string, content: string, sender: { id: string, name: string, role: 'user' | 'admin' }, attachments?: string[]) => {
+    const messageData: any = {
       ticketId,
       content,
       senderId: sender.id,
       senderName: sender.name,
       senderRole: sender.role,
       createdAt: serverTimestamp()
+    };
+
+    if (attachments && attachments.length > 0) {
+      messageData.attachments = attachments;
+    }
+
+    await addDoc(collection(db, 'supportMessages'), {
+      ...messageData
     });
 
-    // Update ticket last message timestamp
-    await updateDoc(doc(db, 'supportTickets', ticketId), {
+    // Update ticket last message timestamp and agent info
+    const ticketUpdate: any = {
       lastMessageAt: serverTimestamp(),
       status: sender.role === 'admin' ? 'active' : 'open'
-    });
+    };
+
+    if (sender.role === 'admin') {
+      ticketUpdate.assignedTo = sender.id;
+      ticketUpdate.agentName = sender.name;
+    }
+
+    await updateDoc(doc(db, 'supportTickets', ticketId), ticketUpdate);
   },
 
   // Listen to messages for a ticket

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../App';
+import { useAuth } from '../contexts/AuthContext';
 import { supportService } from '../services/supportService';
 import { SupportTicket, SupportMessage } from '../types';
 import { 
@@ -16,7 +16,9 @@ import {
   Shield,
   Trash2,
   ExternalLink,
-  ChevronRight
+  ChevronRight,
+  Paperclip,
+  X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO } from 'date-fns';
@@ -28,9 +30,11 @@ export default function SupportAdminPage() {
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [newMessage, setNewMessage] = useState('');
+  const [attachments, setAttachments] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'open' | 'active' | 'resolved'>('all');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const unsub = supportService.onAllTickets((all) => {
@@ -42,9 +46,19 @@ export default function SupportAdminPage() {
   useEffect(() => {
     if (selectedTicket) {
       const unsub = supportService.onMessages(selectedTicket.id, setMessages);
+      
+      // Auto-assign agent if not assigned
+      if (!selectedTicket.assignedTo && user) {
+        supportService.sendMessage(selectedTicket.id, 'Super Admin joined the diagnostic session.', {
+          id: user.uid,
+          name: user.name,
+          role: 'admin'
+        }).catch(err => console.error('Auto-assign failed:', err));
+      }
+
       return () => unsub();
     }
-  }, [selectedTicket?.id]);
+  }, [selectedTicket?.id, user]);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -52,18 +66,44 @@ export default function SupportAdminPage() {
     }
   }, [messages]);
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+
+    Array.from(files).forEach(file => {
+      if (file.size > 2 * 1024 * 1024) {
+        alert('File too large. Max 2MB per attachment.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAttachments(prev => [...prev, reader.result as string]);
+      };
+      reader.readAsDataURL(file);
+    });
+    
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const removeAttachment = (index: number) => {
+    setAttachments(prev => prev.filter((_, i) => i !== index));
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMessage.trim() || !selectedTicket || !user) return;
+    if ((!newMessage.trim() && attachments.length === 0) || !selectedTicket || !user) return;
 
     const content = newMessage.trim();
+    const atts = [...attachments];
     setNewMessage('');
+    setAttachments([]);
 
     await supportService.sendMessage(selectedTicket.id, content, {
       id: user.uid,
       name: user.name,
       role: 'admin'
-    });
+    }, atts);
   };
 
   const updateStatus = async (ticketId: string, status: SupportTicket['status']) => {
@@ -153,7 +193,7 @@ export default function SupportAdminPage() {
                 {ticket.subject}
               </h4>
               <p className={`text-[10px] font-bold truncate ${selectedTicket?.id === ticket.id ? 'text-white/70' : 'text-slate-400'}`}>
-                {ticket.userName} • {ticket.userEmail}
+                {ticket.userName} • {ticket.companyName || 'Guest'}
               </p>
             </button>
           ))}
@@ -181,7 +221,7 @@ export default function SupportAdminPage() {
                   <div className="flex items-center space-x-2">
                     <span className="text-[10px] font-bold text-slate-400">{selectedTicket.userEmail}</span>
                     <span className="text-slate-300">•</span>
-                    <span className="text-[10px] font-black text-brand-primary uppercase tracking-widest italic">{selectedTicket.status}</span>
+                    <span className="text-[10px] font-black text-brand-primary uppercase tracking-widest italic">{selectedTicket.companyName || 'Neural Guest'}</span>
                   </div>
                 </div>
               </div>
@@ -222,6 +262,16 @@ export default function SupportAdminPage() {
                           : 'bg-white dark:bg-dark-surface text-slate-800 dark:text-white border border-slate-100 dark:border-dark-border rounded-tl-none'
                       }`}>
                         {msg.content}
+
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div className="mt-3 grid grid-cols-1 gap-2">
+                            {msg.attachments.map((url, i) => (
+                              <div key={i} className="rounded-xl overflow-hidden border border-white/20">
+                                <img src={url} alt="Attachment" className="max-w-full h-auto cursor-pointer" onClick={() => window.open(url)} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center space-x-2 mt-2 px-1">
                         <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">{msg.senderName}</span>
@@ -237,21 +287,54 @@ export default function SupportAdminPage() {
 
             {/* Input */}
             <div className="p-6 bg-white dark:bg-dark-surface border-t border-slate-100 dark:border-dark-border">
-              <form onSubmit={handleSendMessage} className="relative">
-                <input 
-                  type="text" 
-                  placeholder="Transmit neural response..."
-                  value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  className="w-full pl-6 pr-16 py-4 bg-slate-50 dark:bg-dark-bg border border-transparent dark:border-dark-border rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-primary/20 transition-all text-slate-900 dark:text-white"
-                />
-                <button 
-                  type="submit"
-                  disabled={!newMessage.trim()}
-                  className="absolute right-2 top-2 p-2.5 bg-brand-primary text-white rounded-xl shadow-lg shadow-brand-primary/20 hover:scale-110 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100"
-                >
-                  <Send size={20} />
-                </button>
+              {attachments.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {attachments.map((url, i) => (
+                    <div key={i} className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-dark-border group">
+                      <img src={url} alt="Preview" className="w-full h-full object-cover" />
+                      <button 
+                        onClick={() => removeAttachment(i)}
+                        className="absolute top-1 right-1 bg-white/80 dark:bg-dark-surface/80 p-1 rounded-lg text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleSendMessage} className="relative flex items-center space-x-2">
+                <div className="flex-1 relative flex items-center">
+                  <button 
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute left-3 p-2 text-slate-400 hover:text-brand-primary transition-colors"
+                  >
+                    <Paperclip size={20} />
+                  </button>
+                  <input 
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    ref={fileInputRef}
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <input 
+                    type="text" 
+                    placeholder="Transmit neural response..."
+                    value={newMessage}
+                    onChange={(e) => setNewMessage(e.target.value)}
+                    className="w-full pl-12 pr-16 py-4 bg-slate-50 dark:bg-dark-bg border border-transparent dark:border-dark-border rounded-2xl text-sm font-bold focus:ring-2 focus:ring-brand-primary/20 transition-all text-slate-900 dark:text-white"
+                  />
+                  <button 
+                    type="submit"
+                    disabled={!newMessage.trim() && attachments.length === 0}
+                    className="absolute right-2 p-2.5 bg-brand-primary text-white rounded-xl shadow-lg shadow-brand-primary/20 hover:scale-110 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100"
+                  >
+                    <Send size={20} />
+                  </button>
+                </div>
               </form>
             </div>
           </>
